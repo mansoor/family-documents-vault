@@ -1,5 +1,6 @@
 import { FILTER_VALUES_MAX } from '@fdv/shared';
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -69,6 +70,27 @@ export function useAtOnce<T>(
 export interface FilterOption {
   value: string;
   label: string;
+  /** Drawn before its words, decoratively (a category's, 0.9.0-dev.106). */
+  icon?: ReactNode;
+  /**
+   * The heading it is listed under (0.9.0-dev.106: a kind under its
+   * category), with its own icon; those of one group follow each other.
+   */
+  group?: string | undefined;
+  groupIcon?: ReactNode;
+}
+
+/** Options in runs of one group each: those of none a run of their own. */
+export function runsOf<T extends { group?: string | undefined }>(
+  options: readonly T[],
+): Array<{ group: string | undefined; items: T[] }> {
+  const runs: Array<{ group: string | undefined; items: T[] }> = [];
+  for (const o of options) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === o.group) last.items.push(o);
+    else runs.push({ group: o.group, items: [o] });
+  }
+  return runs;
 }
 
 /** Past this many choices a list has a box to find one in. */
@@ -263,18 +285,48 @@ export function MultiFilter(props: {
         {visible.length === 0 ? (
           <p className="muted">{options.length === 0 ? props.any : 'None match.'}</p>
         ) : (
-          visible.map((o, at) => {
-            const blocked = blockedOf(o.value);
+          runsOf(visible.map((o, at) => ({ ...o, at }))).map((run) => {
+            const boxes = run.items.map((o) => {
+              const blocked = blockedOf(o.value);
+              return (
+                <Check
+                  key={o.value}
+                  id={`${props.id}-${o.i}`}
+                  checked={values.includes(o.value)}
+                  disabled={blocked}
+                  describedBy={blocked ? capId : undefined}
+                  label={
+                    o.icon ? (
+                      <span className="category-name">
+                        {o.icon}
+                        {o.label}
+                      </span>
+                    ) : (
+                      o.label
+                    )
+                  }
+                  onChange={(tick) => toggle(o.value, tick, o.at)}
+                />
+              );
+            });
+            if (run.group === undefined) {
+              return <Fragment key={`o:${run.items[0]?.i ?? 0}`}>{boxes}</Fragment>;
+            }
+            // Under its heading (a kind under its category, 0.9.0-dev.106).
+            const headId = `${props.id}-g-${run.items[0]?.i ?? 0}`;
             return (
-              <Check
-                key={o.value}
-                id={`${props.id}-${o.i}`}
-                checked={values.includes(o.value)}
-                disabled={blocked}
-                describedBy={blocked ? capId : undefined}
-                label={o.label}
-                onChange={(tick) => toggle(o.value, tick, at)}
-              />
+              <div
+                key={`g:${run.group}:${run.items[0]?.i ?? 0}`}
+                className="kind-group"
+                role="group"
+                aria-labelledby={headId}
+              >
+                <p id={headId} className="kind-group-head">
+                  {run.items[0]?.groupIcon}
+                  {run.group}
+                </p>
+                <div className="kind-group-list">{boxes}</div>
+              </div>
             );
           })
         )}

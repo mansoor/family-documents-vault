@@ -66,7 +66,7 @@ import { loadScannerNotices, ScannerNotices } from '../watch-folder.js';
 /** The most documents put in a collection at once, as the vault takes them. */
 const MOST_AT_ONCE = 200;
 import { PeopleTabs } from '../guests.js';
-import { useShellMode } from '../shell.js';
+import { CategoryIcon, useShellMode } from '../shell.js';
 import { None, OutcomeNote, useGrid, type Outcome } from '../table-grid.js';
 import {
   EMAIL_NEEDED,
@@ -303,6 +303,7 @@ export function SearchScreen({ title = 'Search' }: { title?: string } = {}) {
             aria-pressed="true"
             onClick={() => set('category', '')}
           >
+            <CategoryIcon category={category} />
             {categoryLabel(category)} ×
           </button>
         )}

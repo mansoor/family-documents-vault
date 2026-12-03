@@ -5,6 +5,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
+import { SelectOptions, type SelectOption } from './ui.js';
 
 /**
  * What the app's tables share (Phase 6): R2's grid — one stop for Tab, the
@@ -239,7 +240,8 @@ export function FilterSelect(props: {
   id: string;
   label: string;
   value: string;
-  options: Array<{ value: string; label: string }>;
+  /** A kind's under its category (`<optgroup>`, 0.9.0-dev.106). */
+  options: SelectOption[];
   onChange: (v: string) => void;
 }) {
   // A value no longer offered (a collection gone) is still shown as chosen.
@@ -257,11 +259,7 @@ export function FilterSelect(props: {
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
       >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
+        <SelectOptions options={options} />
       </select>
     </span>
   );

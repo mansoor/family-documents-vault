@@ -323,6 +323,9 @@ export function buildCapabilities(config: CapabilityConfig): Capabilities {
       // 0.9.0-dev.105: a paper's renewal under way — Renewing, its dates'
       // reminders held, and one question on the day the new one is expected.
       renewal_under_way: true,
+      // 0.9.0-dev.106: the Documents table's Category column — GET
+      // /documents?sort=category, by the category's name.
+      category_sort: true,
       // 0.9.0 (AIR1): the AI reader set in Settings → Reading, unless the
       // operator keeps it out (FDV_AI_READER_SETTINGS=off); and the kinds
       // of reader this vault reads with — Ollama, Anthropic and an

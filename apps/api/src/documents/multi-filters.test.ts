@@ -442,4 +442,66 @@ describe.skipIf(!testAdminUrl())('filters of several choices (0.9.0-dev.92)', ()
       expect(r.json()).toMatchObject({ error: { code: 'validation_failed' } });
     }
   });
+
+  // The Documents table's Category filter and column (0.9.0-dev.106).
+  it('several categories, any of them; one as a cabinet folder asks, as it always was', async () => {
+    const two = await table(owner, 'category=identity&category=legal');
+    expect(titles(two.items)).toEqual([
+      'Ahmed licence',
+      'Ahmed will',
+      'Owner passport',
+      'Tia passport',
+    ]);
+    expect(two.total).toBe(4);
+    // Comma-separated, as a merged folder asks: the same.
+    expect(titles((await table(owner, 'category=identity,legal')).items)).toEqual(
+      titles(two.items),
+    );
+    // One, as a folder and every link always asked.
+    expect(titles((await table(owner, 'category=legal')).items)).toEqual(['Ahmed will']);
+    // The older list, without a column sort, takes several too.
+    const older = await ok<{ items: DocumentView[] }>(
+      owner,
+      '/api/v1/documents?category=identity&category=legal',
+    );
+    expect(titles(older.items)).toEqual(titles(two.items));
+    // Only narrowing what the reader may read: never the owner's Only me.
+    expect(titles((await table(ahmed, 'category=legal&category=medical')).items)).toEqual([
+      'Ahmed will',
+    ]);
+    // Search takes several the same way.
+    const found = await ok<{ items: SearchHit[] }>(
+      owner,
+      '/api/v1/search?q=passport&category=identity&category=legal',
+    );
+    expect(found.items.length).toBeGreaterThan(0);
+  });
+
+  it('sorts by category, by its name, and says so in its capabilities', async () => {
+    const caps = await ok<Capabilities>(owner, '/api/v1/capabilities');
+    expect(caps.features.category_sort).toBe(true);
+    const byCategory = (query: string) =>
+      ok<DocumentPage>(owner, `/api/v1/documents?sort=category&limit=50&${query}`);
+    const sorted = await byCategory('category=identity&category=insurance&category=bills');
+    // "Bills & utilities", then "Identity", then "Insurance".
+    expect(sorted.items.map((d) => d.category)).toEqual([
+      'bills',
+      'identity',
+      'identity',
+      'identity',
+      'insurance',
+      'insurance',
+    ]);
+    const down = await byCategory(
+      'direction=desc&category=identity&category=insurance&category=bills',
+    );
+    expect(down.items.map((d) => d.category)).toEqual([
+      'insurance',
+      'insurance',
+      'identity',
+      'identity',
+      'identity',
+      'bills',
+    ]);
+  });
 });

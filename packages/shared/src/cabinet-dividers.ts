@@ -1,7 +1,7 @@
 import type { CabinetLevel, FolderFilter } from './cabinet.js';
 import type { DocumentView } from './documents.js';
 import { compareIssuerNames, NO_ISSUER_GIVEN } from './issuer-groups.js';
-import { CATEGORY_LABELS } from './tokens.js';
+import { CATEGORY_LABELS, categoryName } from './tokens.js';
 
 /**
  * Dividers and pins (0.9.0, C2; the owner's ideas 4 and 7 of 13 Nov 2026):
@@ -378,8 +378,7 @@ function leafOf(
       from = spans[i]?.from ?? null;
       to = spans[i]?.to ?? null;
     } else if (dim === 'kind') name = value === '' ? NO_KIND_YET : names.kind(value);
-    else if (dim === 'topic')
-      name = value === '' ? NO_TOPIC_YET : (CATEGORY_LABELS[value] ?? value);
+    else if (dim === 'topic') name = value === '' ? NO_TOPIC_YET : categoryName(value);
     else if (dim === 'issuer')
       name = value === '' ? NO_ISSUER_GIVEN : (names.issuer?.(value) ?? value);
     else name = names.person(value);

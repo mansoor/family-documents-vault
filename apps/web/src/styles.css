@@ -9777,3 +9777,58 @@ button.arrange-scope {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 16px;
 }
+
+/* Categories in sight (0.9.0-dev.106): each one's icon before its name. */
+.category-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Inline before words (a table's cell, so they still end in an ellipsis; a pill). */
+.category-icon {
+  color: var(--ink-muted);
+  vertical-align: -3px;
+  margin-inline-end: 6px;
+}
+
+.category-name .category-icon,
+.kind-group-head .category-icon,
+.cab-tab .category-icon {
+  vertical-align: 0;
+  margin-inline-end: 0;
+}
+
+/* Kinds under their categories' headings, where a list of boxes is the picker. */
+.kind-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.kind-group:first-child .kind-group-head {
+  margin-top: 0;
+}
+
+.limits-list .kind-group {
+  grid-column: 1 / -1;
+}
+
+.limits-list .kind-group-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  column-gap: 12px;
+}
+
+.multi-filter-list .kind-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

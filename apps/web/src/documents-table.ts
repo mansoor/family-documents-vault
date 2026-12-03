@@ -31,6 +31,8 @@ import { dateOnlyWords } from './family-time.js';
 export type ColumnKey =
   | 'title'
   | 'kind'
+  // Its category, beside its kind (0.9.0-dev.106).
+  | 'category'
   | 'person'
   | 'issued'
   | 'expires'
@@ -60,6 +62,7 @@ export interface Column {
 export const COLUMNS: readonly Column[] = [
   { key: 'title', label: 'Title', width: null },
   { key: 'kind', label: 'Kind', width: 96 },
+  { key: 'category', label: 'Category', width: 120 },
   { key: 'person', label: 'Person', width: 92 },
   { key: 'issued', label: 'Issued', width: 100, end: true },
   { key: 'expires', label: 'Expires', width: 100, end: true },
@@ -120,6 +123,8 @@ export interface TableView {
   /** People's ids, `none` (Not sure yet) or `household`. */
   person: string[];
   kind: string[];
+  /** Categories' keys (0.9.0-dev.106): what a cabinet folder's topic asks too. */
+  category: string[];
   status: string[];
   visibility: string[];
   /** Collections' ids, or `none`. */
@@ -138,7 +143,7 @@ export interface TableView {
 
 /** What a folder asks that the table has no select for, by the list's own names. */
 export const FOLDER_KEYS = [
-  'category',
+  // A folder's topic is the table's own Category filter (0.9.0-dev.106).
   'issued_by',
   // Who issued it, by key, as the household names it (0.9.0-dev.91).
   'issuer',
@@ -175,6 +180,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const FILTER_KEYS = [
   'person',
   'kind',
+  // Since 0.9.0-dev.106: any of the twelve, a folder's topic among them.
+  'category',
   'status',
   'visibility',
   'collection',
@@ -197,6 +204,7 @@ export function withoutFilters(view: TableView): TableView {
     ...view,
     person: [],
     kind: [],
+    category: [],
     status: [],
     visibility: [],
     collection: [],
@@ -265,6 +273,11 @@ export function viewFrom(params: URLSearchParams, role: Role): TableView {
     dir: params.get('dir') === 'desc' ? 'desc' : 'asc',
     person: pick('person'),
     kind: pick('kind'),
+    // A folder's topic too (`category=financial,tax`): one box each, never a
+    // second chip for the same thing. One outside the twelve is kept, as a
+    // document's category may be any words: its own box and chip to untick,
+    // never dropped into every document.
+    category: pick('category'),
     status: pick('status', STATUSES),
     visibility: pick('visibility', VISIBILITIES),
     collection: pick('collection'),
@@ -328,6 +341,7 @@ export function folderView(filter: FolderFilter): URLSearchParams {
   };
   one('person', filter.member_id);
   one('kind', filter.type_key);
+  one('category', filter.category);
   one('status', filter.status);
   one('visibility', filter.visibility);
   one('collection', filter.collection_id);
@@ -355,13 +369,13 @@ export function queryOf(
     direction: view.dir,
     member_id: one(view.person),
     type_key: one(view.kind),
+    category: one(view.category),
     status: one<StatusValue>(view.status),
     visibility: one<Visibility>(view.visibility),
     collection_id: one(view.collection),
     tag: one(view.tag),
     tag_label: one(view.label),
     sensitive: one(view.sensitive),
-    category: k.category,
     issued_by: k.issued_by,
     issuer: k.issuer,
     location: k.location,
@@ -385,7 +399,7 @@ export function queryOf(
 export const keysOf = (v: string | undefined): string[] =>
   (v ?? '').split(',').filter((x) => x !== '');
 
-/** How many chips a folder's filters are: a topic or an issuer one each (0.9.0-dev.92). */
+/** How many chips a folder's filters are: an issuer one each (0.9.0-dev.92). */
 export function folderChipCount(f: FolderPart): number {
   const k = f.keys;
   const ranges = (['added', 'issued', 'expires', 'dated'] as const).filter(
@@ -393,7 +407,6 @@ export function folderChipCount(f: FolderPart): number {
   ).length;
   return (
     ranges +
-    keysOf(k.category).length +
     keysOf(k.issuer).length +
     (['issued_by', 'location', 'original_place', 'source_folder', 'essential'] as const).filter(
       (x) => k[x],
@@ -424,7 +437,13 @@ export const COLLECTION_HIDDEN_BY_DEFAULT: readonly ColumnKey[] = ['collections'
  * every column it had whole. Which of them a person shows is remembered
  * apart (`shownKey`), so a choice made before they came hides none of them.
  */
-export const OPTIONAL_COLUMNS: readonly ColumnKey[] = ['original_place'];
+export const OPTIONAL_COLUMNS: readonly ColumnKey[] = [
+  'original_place',
+  // Category (0.9.0-dev.106): beside Kind once shown, its filter always there.
+  // Shown at once, it would leave no room at the owner's window for every
+  // column the table had whole.
+  'category',
+];
 
 /** Where the optional columns a person shows are remembered, beside `key`. */
 const shownKey = (key: string) => `${key}.shown`;

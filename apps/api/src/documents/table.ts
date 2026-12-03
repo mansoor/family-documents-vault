@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { deriveKey } from '@fdv/crypto';
 import { householdToday, type Db } from '@fdv/db';
 import {
+  CATEGORY_LABELS,
   DIVIDER_YEARS,
   type DividerAtom,
   type DividerDim,
@@ -852,6 +853,14 @@ interface Key {
 
 const NO_JOIN = sql``;
 
+/** A document's category by its name, lower case, as a sort compares it: none for none. */
+const categoryNameSql = sql`(case d.category ${sql.join(
+  Object.entries(CATEGORY_LABELS).map(
+    ([key, label]) => sql`when ${key} then ${label.toLowerCase()}`,
+  ),
+  sql` `,
+)} else lower(d.category) end)`;
+
 function keyOf(p: Principal, sort: Exclude<DocumentSort, 'status'>): Key {
   switch (sort) {
     case 'title':
@@ -868,6 +877,10 @@ function keyOf(p: Principal, sort: Exclude<DocumentSort, 'status'>): Key {
                               where ${kindGiven(p, sql<boolean>`t.household_id is null`)}
                               group by t.key) k on k.key = d.type_key`,
       };
+    case 'category':
+      // Its category by its name (0.9.0-dev.106), as the table says it: one
+      // of the twelve by its words, one the vault does not know by its key.
+      return { expr: categoryNameSql, type: 'text', join: NO_JOIN };
     case 'person':
       // Whose it is, by the name the household knows them by: a person the
       // database does not give this reader sorts as nobody's.

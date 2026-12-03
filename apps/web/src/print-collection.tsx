@@ -1,4 +1,10 @@
-import { placeWords, THE_HOUSEHOLD, CAREGIVER_MARK, type DocumentView } from '@fdv/shared';
+import {
+  categoryLabel,
+  placeWords,
+  THE_HOUSEHOLD,
+  CAREGIVER_MARK,
+  type DocumentView,
+} from '@fdv/shared';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { api } from './api.js';
@@ -51,6 +57,8 @@ export function cellWords(column: Column, doc: DocumentView, known: Known): stri
       return titleOf(doc);
     case 'kind':
       return known.types.find((t) => t.key === doc.type_key)?.label ?? NOTHING;
+    case 'category':
+      return doc.category ? categoryLabel(doc.category) : NOTHING;
     case 'person':
       return (
         (doc.owner_member_id

@@ -105,6 +105,8 @@ export function documentFacts(
 ): Fact[] {
   const word = (key: CoreField, fallback: string) => coreRule(type, key).label ?? fallback;
   const facts: Fact[] = [
+    // Its category just above its kind, as its page says them (0.9.0-dev.106).
+    { label: 'Category', value: categoryLabel(doc.category) },
     { label: 'Type', value: type?.label ?? 'Not set' },
     { label: 'Person', value: person },
   ];
@@ -128,7 +130,6 @@ export function documentFacts(
     label: 'Status',
     value: doc.status.value === 'valid' ? 'Nothing to renew' : doc.status.label,
   });
-  facts.push({ label: 'Category', value: categoryLabel(doc.category) });
   facts.push({
     label: 'Visibility',
     value: doc.caregiver === true ? CAREGIVER_MARK : WHO_SEES[doc.visibility],

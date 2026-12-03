@@ -61,6 +61,7 @@ import {
   Switch,
   TopBar,
   useArrivedSaid,
+  kindChoices,
 } from '../ui.js';
 import { SuggestedMark } from '../suggestions.js';
 import { IncomingList, sizeWords } from './Incoming.js';
@@ -711,7 +712,8 @@ function AddMany({ visit }: { visit: string }) {
                 onChange={setTypeKey}
                 options={[
                   { value: '', label: 'Different kinds, or not sure' },
-                  ...shownTypes.map((t) => ({ value: t.key, label: t.label })),
+                  // Under their categories' headings (0.9.0-dev.106).
+                  ...kindChoices(shownTypes),
                 ]}
               />
               <div className="field" role="group" aria-labelledby="b-vis-l">

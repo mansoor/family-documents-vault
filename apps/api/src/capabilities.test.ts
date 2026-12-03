@@ -213,6 +213,8 @@ describe('buildCapabilities', () => {
       security_questions: true,
       // A paper's renewal under way (0.9.0-dev.105).
       renewal_under_way: true,
+      // The table sorted by category (0.9.0-dev.106).
+      category_sort: true,
     });
     // Never on the hosted edition, whose operator keeps the backups.
     expect(buildCapabilities({ ...config, edition: 'hosted' }).features).not.toHaveProperty(

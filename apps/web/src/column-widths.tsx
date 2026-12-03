@@ -52,6 +52,9 @@ export const COLUMN_SIZES: Record<ColumnKey, ColumnSize> = {
   // "Visa / residence permit" (145 px), "Diploma / transcript" (125 px);
   // drawn by itself no narrower than "Birth certificate" (98 px).
   kind: { min: 72, tight: 116, base: 162, max: 640, weight: 3 },
+  // Its icon (16 px, 6 px from the words) and "Property & vehicle" (124 px)
+  // (0.9.0-dev.106), hidden until it is shown; its header (104 px) whole.
+  category: { min: 108, tight: 124, base: 164, max: 640, weight: 2 },
   // A first name ("Mansoor", 55 px); its header (53 px) is wider.
   person: { min: 88, tight: 88, base: 92, max: 640, weight: 1 },
   // "28 Sept 2026" (90 px in figures of one width), 4 px before it and 12

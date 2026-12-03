@@ -937,6 +937,17 @@ export interface CapabilityFeatures {
    * /documents?status=renewing lists them. Absent from older vaults.
    */
   renewal_under_way?: boolean;
+  /**
+   * The Documents table's Category column (0.9.0-dev.106): GET
+   * /documents?sort=category (`DOCUMENT_SORTS`), by the category's name as
+   * `CATEGORY_LABELS` says it ("Bills & utilities" before "Identity"),
+   * blanks last either way, a page at a time like every column sort. Several
+   * categories as a filter are older (`multi_filters`: `category=identity&
+   * category=legal`, or comma-separated since `document_filters`), and one
+   * is the filter as it always was. Absent from older vaults, which refuse
+   * the sort (422).
+   */
+  category_sort?: boolean;
 }
 
 export interface CapabilityLimits {

@@ -187,6 +187,7 @@ import {
   canSeeCollection,
   canSeeIdentity,
   CATEGORY_LABELS,
+  categoryName,
   describeEvents,
   describeEventSpans,
   ACTIVITY_CSV_MAX_LINES,
@@ -4627,6 +4628,8 @@ export function createFakeVault(): {
           security_questions: true,
           // A paper's renewal under way (0.9.0-dev.105).
           renewal_under_way: true,
+          // The table sorted by category (0.9.0-dev.106).
+          category_sort: true,
           // Connected apps (0.9.0, APP1).
           connected_apps: true,
           connected_app_reads: true,
@@ -5167,27 +5170,30 @@ export function createFakeVault(): {
               ? [low(view.title)]
               : sort === 'kind'
                 ? [low(state.types.find((t) => t.key === d.type_key)?.label)]
-                : sort === 'person'
-                  ? [low(name)]
-                  : sort === 'issued'
-                    ? [issued]
-                    : sort === 'expires'
-                      ? [expires]
-                      : sort === 'status'
-                        ? [statusRank(view.status.value), expires]
-                        : sort === 'visibility'
-                          ? [{ household: 0, adults: 1, private: 2 }[view.visibility]]
-                          : sort === 'collections'
-                            ? [low(collectionsOf(d)[0]?.name)]
-                            : sort === 'dated'
-                              ? // Issued, else added (C1); a fake document keeps no day it was added.
-                                [
-                                  issued ??
-                                    (view.created_at ?? new Date().toISOString()).slice(0, 10),
-                                ]
-                              : sort === 'original_place'
-                                ? [low(d.original_place ? placeWords(d.original_place) : null)]
-                                : [low(d.physical_location)];
+                : // By its name (0.9.0-dev.106), one it does not know by its key.
+                  sort === 'category'
+                  ? [low(view.category ? categoryName(view.category) : null)]
+                  : sort === 'person'
+                    ? [low(name)]
+                    : sort === 'issued'
+                      ? [issued]
+                      : sort === 'expires'
+                        ? [expires]
+                        : sort === 'status'
+                          ? [statusRank(view.status.value), expires]
+                          : sort === 'visibility'
+                            ? [{ household: 0, adults: 1, private: 2 }[view.visibility]]
+                            : sort === 'collections'
+                              ? [low(collectionsOf(d)[0]?.name)]
+                              : sort === 'dated'
+                                ? // Issued, else added (C1); a fake document keeps no day it was added.
+                                  [
+                                    issued ??
+                                      (view.created_at ?? new Date().toISOString()).slice(0, 10),
+                                  ]
+                                : sort === 'original_place'
+                                  ? [low(d.original_place ? placeWords(d.original_place) : null)]
+                                  : [low(d.physical_location)];
           return { view: { ...view, collections: collectionsOf(d) }, key, id: d.id };
         })
         .filter((r) => statuses === undefined || statuses.includes(r.view.status.value));
@@ -7336,7 +7342,7 @@ export function createFakeVault(): {
         return fail(422, 'validation_failed', 'Give the kind of document a name.', 'label');
       }
       const category = (body.category as string | undefined) ?? 'other';
-      if (!(category in CATEGORY_LABELS)) {
+      if (!Object.hasOwn(CATEGORY_LABELS, category)) {
         return fail(
           422,
           'validation_failed',
@@ -7423,7 +7429,10 @@ export function createFakeVault(): {
             'hidden',
           );
         }
-        if (body.category !== undefined && !((body.category as string) in CATEGORY_LABELS)) {
+        if (
+          body.category !== undefined &&
+          !Object.hasOwn(CATEGORY_LABELS, body.category as string)
+        ) {
           return fail(
             422,
             'validation_failed',

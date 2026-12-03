@@ -1,12 +1,14 @@
 import {
   avatarColour,
   graphemesOf,
+  kindsGrouped,
   sensitiveBackupsWords,
   statusTone,
   type Status,
 } from '@fdv/shared';
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
   useId,
@@ -240,11 +242,61 @@ export function Check(props: {
   );
 }
 
+/** A choice of a native select: under a heading (`<optgroup>`) when it has a group. */
+export interface SelectOption {
+  value: string;
+  label: string;
+  /** Its heading (0.9.0-dev.106: a kind's category); one group's follow each other. */
+  group?: string | undefined;
+}
+
+/**
+ * A native select's choices, each group under its `<optgroup>`, in order;
+ * those of no group ("Not sure yet") as they are, outside any.
+ */
+export function SelectOptions(props: { options: readonly SelectOption[] }) {
+  const runs: Array<{ group: string | undefined; items: SelectOption[] }> = [];
+  for (const o of props.options) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === o.group) last.items.push(o);
+    else runs.push({ group: o.group, items: [o] });
+  }
+  const one = (o: SelectOption) => (
+    <option key={o.value} value={o.value}>
+      {o.label}
+    </option>
+  );
+  return (
+    <>
+      {runs.map((r, i) =>
+        r.group === undefined ? (
+          <Fragment key={`o${i}`}>{r.items.map(one)}</Fragment>
+        ) : (
+          <optgroup key={`g${i}`} label={r.group}>
+            {r.items.map(one)}
+          </optgroup>
+        ),
+      )}
+    </>
+  );
+}
+
+/**
+ * Kinds of document as a select's choices (0.9.0-dev.106): under their
+ * categories' headings, in the categories' own order, each category's kinds
+ * in the order given; a household's own under theirs as the built-in ones.
+ */
+export function kindChoices(
+  kinds: ReadonlyArray<{ key: string; label: string; category?: string | null | undefined }>,
+): SelectOption[] {
+  return kindsGrouped(kinds).map((k) => ({ value: k.key, label: k.label, group: k.group }));
+}
+
 export function Select(props: {
   id: string;
   label: string;
   value: string;
-  options: Array<{ value: string; label: string }>;
+  options: SelectOption[];
   onChange: (v: string) => void;
   hint?: string | undefined;
   requiredMark?: boolean;
@@ -269,11 +321,7 @@ export function Select(props: {
         aria-invalid={props.invalid || undefined}
         aria-describedby={props.describedBy}
       >
-        {props.options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
+        <SelectOptions options={props.options} />
       </select>
       {props.hint && <span className="muted">{props.hint}</span>}
     </div>

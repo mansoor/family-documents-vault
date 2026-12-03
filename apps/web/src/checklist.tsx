@@ -33,7 +33,16 @@ import { useNavigate } from 'react-router';
 import { api, ApiRequestError } from './api.js';
 import { describeError, useApp } from './app-context.js';
 import { documentsWord } from './collections.js';
-import { Button, ConfirmDialog, ErrorNote, Field, Sheet, TextArea } from './ui.js';
+import {
+  Button,
+  ConfirmDialog,
+  ErrorNote,
+  Field,
+  kindChoices,
+  SelectOptions,
+  Sheet,
+  TextArea,
+} from './ui.js';
 import { familyZoneNow } from './family-time.js';
 
 /**
@@ -716,11 +725,8 @@ function ChecklistRow(props: {
               onChange={(e) => props.onChange({ type_key: e.target.value || null })}
             >
               <option value="">Choose a kind</option>
-              {props.kinds.map((k) => (
-                <option key={k.key} value={k.key}>
-                  {k.label}
-                </option>
-              ))}
+              {/* Under their categories' headings (0.9.0-dev.106). */}
+              <SelectOptions options={kindChoices(props.kinds)} />
             </select>
           </label>
           <label className="field">
