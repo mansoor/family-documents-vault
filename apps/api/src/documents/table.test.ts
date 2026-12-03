@@ -2,7 +2,7 @@ import { createPool, withPrincipal, type Schema } from '@fdv/db';
 import { testAdminUrl } from '@fdv/db/testing';
 import { Kysely, PostgresDialect } from 'kysely';
 import {
-  CATEGORY_LABELS,
+  categoryName,
   DOCUMENT_SORTS,
   placeWords,
   statusRank,
@@ -332,7 +332,7 @@ describe.skipIf(!testAdminUrl())('the Documents table (R2)', () => {
         return low(types.find((t) => t.key === d.type_key)?.label);
       case 'category':
         // By its name (0.9.0-dev.106): "Property & vehicle", not "property".
-        return low(d.category ? (CATEGORY_LABELS[d.category] ?? d.category) : null);
+        return low(d.category ? categoryName(d.category) : null);
       case 'person':
         return low(d.owner_member_id ? names.get(d.owner_member_id) : null);
       case 'issued':

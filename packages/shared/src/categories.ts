@@ -1,5 +1,5 @@
 import { categoryRank } from './cabinet-draw.js';
-import { CATEGORY_LABELS } from './tokens.js';
+import { CATEGORY_LABELS, categoryName } from './tokens.js';
 
 /**
  * The twelve categories in sight (0.9.0-dev.106): an icon for each, and the
@@ -68,7 +68,7 @@ export function kindsByCategory<T extends { category?: string | null | undefined
     .sort(([a], [b]) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
     .map(([category, list]) => ({
       category,
-      label: CATEGORY_LABELS[category] ?? category,
+      label: categoryName(category),
       kinds: list,
     }));
 }

@@ -939,6 +939,58 @@ describe('a folder in the table, whole (the review)', () => {
     });
   }
 
+  it('opens a folder of a category outside the twelve in the table filtered to it, with a chip, never every document', async () => {
+    const SCRAPS: CabinetLayout = {
+      levels: ['topic', 'year', 'person'],
+      cabinets: [
+        {
+          id: 'c-scraps',
+          name: 'Scrapbook',
+          hidden: false,
+          drawn: { value: 'Scrapbook' },
+          drawers: [
+            {
+              id: 'd-scraps',
+              name: 'Papers',
+              hidden: false,
+              folders: [
+                {
+                  id: 'scraps',
+                  name: 'Keepsakes',
+                  hidden: false,
+                  filter: { notes: 'exclude', category: 'Scrapbook' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    at('/documents?show=cabinet&folder=scraps', {
+      documents: [
+        ...DOCS.map((d) => ({ ...d })),
+        { ...STATEMENT, id: 'doc-scrap', title: 'Ticket stub', category: 'Scrapbook' },
+      ],
+      cabinet: { layout: SCRAPS, version: 1, updated_at: new Date().toISOString() },
+    });
+    const pane = await screen.findByRole('region', { name: 'Keepsakes' });
+    const open = within(pane).getByRole('link', { name: 'Open in the table' });
+    expect(new URL(open.getAttribute('href') ?? '', 'http://x').searchParams.get('category')).toBe(
+      'Scrapbook',
+    );
+    fireEvent.click(open);
+    const grid = await screen.findByRole('grid', { name: /^Documents, sorted by/ });
+    expect(await within(grid).findByText('Ticket stub')).toBeVisible();
+    // Its row and the header: the passports and the statement are not in it.
+    await waitFor(() => expect(within(grid).getAllByRole('row')).toHaveLength(2));
+    expect(new URLSearchParams(window.location.search).getAll('category')).toEqual(['Scrapbook']);
+    const chips = screen.getByRole('group', { name: 'Filters chosen' });
+    expect(within(chips).getByText('Category: Scrapbook')).toBeVisible();
+    expect(ticked(screen.getByRole('group', { name: 'Filters' }), 'Category')).toEqual([
+      'Scrapbook',
+    ]);
+  });
+
   it('says when a folder asks for more than the table can show', async () => {
     at('/documents?category=identity&partial=1');
     expect(

@@ -187,6 +187,7 @@ import {
   canSeeCollection,
   canSeeIdentity,
   CATEGORY_LABELS,
+  categoryName,
   describeEvents,
   describeEventSpans,
   ACTIVITY_CSV_MAX_LINES,
@@ -5171,7 +5172,7 @@ export function createFakeVault(): {
                 ? [low(state.types.find((t) => t.key === d.type_key)?.label)]
                 : // By its name (0.9.0-dev.106), one it does not know by its key.
                   sort === 'category'
-                  ? [low(view.category ? (CATEGORY_LABELS[view.category] ?? view.category) : null)]
+                  ? [low(view.category ? categoryName(view.category) : null)]
                   : sort === 'person'
                     ? [low(name)]
                     : sort === 'issued'
@@ -7341,7 +7342,7 @@ export function createFakeVault(): {
         return fail(422, 'validation_failed', 'Give the kind of document a name.', 'label');
       }
       const category = (body.category as string | undefined) ?? 'other';
-      if (!(category in CATEGORY_LABELS)) {
+      if (!Object.hasOwn(CATEGORY_LABELS, category)) {
         return fail(
           422,
           'validation_failed',
@@ -7428,7 +7429,10 @@ export function createFakeVault(): {
             'hidden',
           );
         }
-        if (body.category !== undefined && !((body.category as string) in CATEGORY_LABELS)) {
+        if (
+          body.category !== undefined &&
+          !Object.hasOwn(CATEGORY_LABELS, body.category as string)
+        ) {
           return fail(
             422,
             'validation_failed',

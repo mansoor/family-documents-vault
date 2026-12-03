@@ -20,7 +20,7 @@ import {
 } from './cabinet.js';
 import { compareIssuerNames, NO_ISSUER, NO_ISSUER_GIVEN } from './issuer-groups.js';
 import { PLACE_SEPARATOR } from './original-place.js';
-import { CATEGORY_LABELS } from './tokens.js';
+import { CATEGORY_LABELS, categoryName } from './tokens.js';
 
 /**
  * Arranging a cabinet by levels (0.9.0; any order of levels since
@@ -86,7 +86,6 @@ export const categoryRank = (c: string) => {
   const at = CATEGORY_ORDER.indexOf(c);
   return at === -1 ? CATEGORY_ORDER.length : at;
 };
-const categoryName = (c: string) => CATEGORY_LABELS[c] ?? c;
 
 /** A year's question: the date a paper is about, within it. */
 const yearFilter = (year: number): FolderFilter => ({

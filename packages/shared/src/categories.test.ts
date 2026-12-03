@@ -6,7 +6,8 @@ import {
   kindsByCategory,
   kindsGrouped,
 } from './categories.js';
-import { CATEGORY_LABELS } from './tokens.js';
+import { categoriesWords } from './cabinet.js';
+import { CATEGORY_LABELS, categoryLabel, categoryName } from './tokens.js';
 
 describe('categories in sight (0.9.0-dev.106)', () => {
   it('gives each of the twelve categories one icon, by its Lucide name', () => {
@@ -70,5 +71,22 @@ describe('categories in sight (0.9.0-dev.106)', () => {
       ['passport', 'Identity'],
       ['gas', 'Bills & utilities'],
     ]);
+  });
+
+  it('names a category by the twelve’s own keys only: one named like an object’s own is words', () => {
+    expect(categoryLabel('medical')).toBe('Medical');
+    expect(categoryLabel(null)).toBe('Unsorted');
+    expect(categoryLabel('Scrapbook')).toBe('Scrapbook');
+    for (const odd of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(categoryLabel(odd)).toBe(odd);
+      expect(categoryName(odd)).toBe(odd);
+      expect(typeof categoryLabel(odd)).toBe('string');
+    }
+    expect(categoriesWords('constructor,tax')).toBe('constructor or Tax');
+    const groups = kindsByCategory([{ key: 'odd', label: 'Odd', category: 'constructor' }]);
+    expect(groups.map((g) => g.label)).toEqual(['constructor']);
+    expect(kindsGrouped([{ key: 'odd', label: 'Odd', category: 'toString' }])[0]?.group).toBe(
+      'toString',
+    );
   });
 });

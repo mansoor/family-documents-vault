@@ -1,6 +1,5 @@
 import {
   can,
-  CATEGORY_KEYS,
   normaliseTag,
   tagKey,
   tagLabelKey,
@@ -275,8 +274,10 @@ export function viewFrom(params: URLSearchParams, role: Role): TableView {
     person: pick('person'),
     kind: pick('kind'),
     // A folder's topic too (`category=financial,tax`): one box each, never a
-    // second chip for the same thing.
-    category: pick('category', CATEGORY_KEYS),
+    // second chip for the same thing. One outside the twelve is kept, as a
+    // document's category may be any words: its own box and chip to untick,
+    // never dropped into every document.
+    category: pick('category'),
     status: pick('status', STATUSES),
     visibility: pick('visibility', VISIBILITIES),
     collection: pick('collection'),

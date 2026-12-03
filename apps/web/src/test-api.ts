@@ -1,5 +1,5 @@
 import {
-  CATEGORY_LABELS,
+  categoryName,
   addMonths,
   apartPair,
   issuerGroupsOf,
@@ -9020,7 +9020,7 @@ function categoryLabelOf(
   const c =
     (d.category as string | null | undefined) ??
     (state.types.find((t) => t.key === d.type_key) as { category?: string } | undefined)?.category;
-  return c ? (CATEGORY_LABELS[c] ?? c) : null;
+  return c ? categoryName(c) : null;
 }
 
 /**

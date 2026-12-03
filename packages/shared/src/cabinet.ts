@@ -23,7 +23,7 @@ import {
   type PinsMoved,
 } from './cabinet-dividers.js';
 import { NO_ISSUER, type IssuerSameAs } from './issuer-groups.js';
-import { CATEGORY_LABELS } from './tokens.js';
+import { categoryName } from './tokens.js';
 
 /**
  * The levels a cabinet is arranged by (0.9.0-dev.90; the owner's idea of 19
@@ -713,7 +713,7 @@ export function categoriesWords(value: string): string {
   return value
     .split(',')
     .filter((v) => v !== '')
-    .map((c) => CATEGORY_LABELS[c] ?? c)
+    .map(categoryName)
     .join(' or ');
 }
 

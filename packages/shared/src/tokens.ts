@@ -148,8 +148,15 @@ export const CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
-export const categoryLabel = (c: string | null): string =>
-  c ? (CATEGORY_LABELS[c] ?? c) : 'Unsorted';
+/**
+ * A category's name: one of the twelve by its label, any other by itself.
+ * Looked up as the twelve's own keys only, so a category that happens to be
+ * named like something every object has ("constructor") is still words.
+ */
+export const categoryName = (c: string): string =>
+  Object.hasOwn(CATEGORY_LABELS, c) ? (CATEGORY_LABELS[c] ?? c) : c;
+
+export const categoryLabel = (c: string | null): string => (c ? categoryName(c) : 'Unsorted');
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral';
 

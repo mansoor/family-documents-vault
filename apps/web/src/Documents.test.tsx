@@ -2291,10 +2291,37 @@ describe('categories in sight in the Documents table (0.9.0-dev.106)', () => {
     );
     await waitFor(() => expect(titles(t)).toEqual(['House deed']));
     expect(window.location.search).toBe('?category=property');
-    // One the vault has never heard of is left out, as a status is.
+    // One outside the twelve is kept, never widened to every document: a
+    // document's category may be any words. Its own box, ticked, and a chip.
     cleanup();
-    at('/documents?category=hobbies');
-    await waitFor(async () => expect(titles(await table())).toHaveLength(4));
+    const odd = at('/documents?category=hobbies');
+    const none = await table();
+    await waitFor(() => expect(lastQuery(odd).getAll('category')).toEqual(['hobbies']));
+    expect(await screen.findByText('Nothing matches these filters.')).toBeVisible();
+    expect(ticked(screen.getByRole('group', { name: 'Filters' }), 'Category')).toEqual(['hobbies']);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Take off the filter Category: hobbies' }));
+    await waitFor(() => expect(titles(none)).toHaveLength(4));
+    expect(window.location.search).toBe('');
+  });
+
+  it('names a category called like an object’s own in words, in its cell and its chip', async () => {
+    const odd = { ...PASSPORT, id: 'doc-odd', title: 'Odd one', category: 'constructor' };
+    at('/documents?category=constructor', { documents: [odd] });
+    const t = await table();
+    await waitFor(() => expect(titles(t)).toEqual(['Odd one']));
+    expect(screen.getByText('Category: constructor')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Columns shown' })).getByRole('checkbox', {
+        name: 'Category',
+      }),
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    const row = within(t).getByRole('link', { name: 'Odd one' }).closest('tr') as HTMLElement;
+    const cell = within(row).getByText('constructor');
+    // Words, and no icon: it is none of the twelve.
+    expect(cell.querySelector('svg.category-icon')).toBeNull();
   });
 
   it('a Category column beside Kind, shown from Columns, with its icon, and sorted by its name', async () => {
