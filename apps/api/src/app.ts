@@ -56,7 +56,7 @@ import type { NotificationService } from './notifications/service.js';
 import { registerReminders } from './reminders/routes.js';
 import { registerSuggestions } from './suggestions/routes.js';
 import type { SuggestionService } from './suggestions/service.js';
-import type { ReminderService } from './reminders/service.js';
+import { renewalUnderWay, type ReminderService } from './reminders/service.js';
 import type { ExportService } from './exports/service.js';
 import { registerBatches, registerIncoming, registerUploads } from './uploads/routes.js';
 import { DROP_COOKIE_PATH, type UploadRequestService } from './uploads/requests.js';
@@ -415,6 +415,13 @@ export async function buildApp(config: ApiConfig, deps: AppDeps): Promise<Fastif
         'That sign-in is locked or paused. An owner unlocks it, or turns it back on, first.',
       );
       void reply.status(409).send(refused.toBody(req.id));
+      return;
+    }
+    // A reminder made from a date opened on a paper whose renewal is under
+    // way (0135's FDV06): the routes refuse it first; whichever did not is
+    // answered as the conflict it is, never as the server's fault.
+    if (pgCode === 'FDV06') {
+      void reply.status(409).send(renewalUnderWay().toBody(req.id));
       return;
     }
     if (pgCode === '22021' || pgCode === '22P05') {

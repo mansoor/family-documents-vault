@@ -13,10 +13,12 @@ import {
   aboutDate,
   addDays,
   addMonths,
+  can,
   localToday,
   nextOccurrence,
   nextReview,
   parseRecurrence,
+  renewalStillWaiting,
   reminderAbout,
   reminderLabel,
   REVIEW_NOTE,
@@ -68,6 +70,8 @@ type Row = {
   note: string | null;
   recurrence: string | null;
   review: boolean;
+  /** The question on the day a renewal under way is expected (0135). */
+  renewal: boolean;
   recur_from?: string | null;
   status: ReminderView['status'];
   snoozed_until: string | null;
@@ -111,7 +115,9 @@ export class ReminderService {
 
   /**
    * REM-08: a renewed document resolves its open reminders — but its
-   * yearly review (H3), which is about the paper, not this copy of it.
+   * yearly review (H3), which is about the paper, not this copy of it; and
+   * the question on the day a renewal under way is expected (0135), which a
+   * new copy alone does not answer: its dates used, moving Expires later, do.
    */
   async resolveOpen(
     trx: Db,
@@ -125,6 +131,7 @@ export class ReminderService {
       .where('document_id', '=', documentId)
       .where('status', 'in', ['scheduled', 'due', 'snoozed'])
       .where('review', '=', false)
+      .where('renewal', '=', false)
       .executeTakeFirst();
     void householdId;
     return Number(r.numUpdatedRows);
@@ -155,6 +162,7 @@ export class ReminderService {
           'reminder.note',
           'reminder.recurrence',
           'reminder.review',
+          'reminder.renewal',
           'reminder.status',
           'reminder.snoozed_until',
           'document.title',
@@ -363,7 +371,7 @@ export class ReminderService {
       // else's private document is not there, not "not yours".
       const mine = await trx
         .selectFrom('reminder')
-        .select(['id', 'review', 'created_by'])
+        .select(['id', 'review', 'renewal', 'created_by'])
         .where('id', '=', id)
         .where('kind', '=', 'manual')
         .where((eb) =>
@@ -382,6 +390,15 @@ export class ReminderService {
           'not_found',
           'Only a reminder somebody set by hand can be removed, never one made from a date.',
         );
+      // The question on the day a renewal is expected (0135) is answered, or
+      // goes with the renewal: never removed by itself.
+      if (mine.renewal) {
+        throw new ApiError(
+          409,
+          'renewal_question',
+          'This asks whether the new one has arrived. Answer it, or stop the renewal on the document.',
+        );
+      }
       if (mine.review && mine.created_by !== p.accountId && p.role !== 'owner') {
         throw new ApiError(
           403,
@@ -477,6 +494,65 @@ export class ReminderService {
     });
   }
 
+  /**
+   * Done on the expected day's question (0135), as Still waiting is: the new
+   * one expected a month on from the day it was (or from today, once that
+   * has gone by), and the question with it. The document's day moves only
+   * for whoever may change it (a teen their own); anybody else's Done asks
+   * again then, leaving the document's day as it was.
+   */
+  private async stillWaiting(
+    trx: Db,
+    p: Principal,
+    r: Row & {
+      title: string | null;
+      type_key: string | null;
+      renewal_expected_on: string;
+      owner_member_id: string | null;
+    },
+    today: string,
+    meta: RequestMeta,
+  ): Promise<ReminderView> {
+    const expected = renewalStillWaiting(r.renewal_expected_on.slice(0, 10), today);
+    const mayChange =
+      can(p.role, 'document.edit') && (p.role !== 'teen' || r.owner_member_id === p.memberId);
+    const documentId = r.document_id;
+    if (mayChange) {
+      await trx
+        .updateTable('document')
+        .set({ renewal_expected_on: expected, updated_at: new Date(), updated_by: p.accountId })
+        .where('id', '=', documentId)
+        .execute();
+    }
+    const updated = await trx
+      .updateTable('reminder')
+      .set({ fire_at: expected, status: 'scheduled', snoozed_until: null })
+      .where('id', '=', r.id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    await appendAudit(trx, {
+      householdId: p.householdId,
+      actorAccountId: p.accountId,
+      action: 'reminder.acknowledged',
+      objectType: 'reminder',
+      objectId: r.id,
+      ip: meta.ip,
+    });
+    if (mayChange) {
+      await appendAudit(trx, {
+        householdId: p.householdId,
+        actorAccountId: p.accountId,
+        action: 'document.renewal_expected_changed',
+        objectType: 'document',
+        objectId: documentId,
+        detail: { expected_on: expected, still_waiting: true },
+        ip: meta.ip,
+      });
+    }
+    const words = await reminderWords(trx, [r]);
+    return view(ofDocument(updated), r.title, today, words.get(r.id) ?? null);
+  }
+
   private async transition(
     p: Principal,
     id: string,
@@ -495,7 +571,13 @@ export class ReminderService {
         .selectFrom('reminder')
         .innerJoin('document', 'document.id', 'reminder.document_id')
         .selectAll('reminder')
-        .select(['document.title', 'document.type_key', 'document.no_longer_needed_at'])
+        .select([
+          'document.title',
+          'document.type_key',
+          'document.no_longer_needed_at',
+          'document.renewal_expected_on',
+          'document.owner_member_id',
+        ])
         .where('reminder.id', '=', id)
         .where(visibleTo(p))
         // Held before the log, as its document's removal holds it: one taken
@@ -512,6 +594,29 @@ export class ReminderService {
         if (asked !== 'done') throw noLongerNeeded();
         const words = await reminderWords(trx, [r]);
         return view(ofDocument(r), r.title, today, words.get(r.id) ?? null);
+      }
+      // Held while its document's renewal is under way (0135): it reminds of
+      // nothing until that ends. Done with is answered as it is (an older
+      // phone's Done on a line it had kept); a snooze is refused. So is a
+      // snooze of one made from its dates and done with before it was marked
+      // (not held, as it was not open): it would remind of the paper again.
+      const renewing = r.renewal_expected_on != null;
+      if (r.held || (renewing && r.kind === 'derived' && asked !== 'done')) {
+        if (asked !== 'done') throw renewalUnderWay();
+        const words = await reminderWords(trx, [r]);
+        return view(ofDocument(r), r.title, today, words.get(r.id) ?? null);
+      }
+      // Done on the expected day's question (0135) — an older phone's, which
+      // knows only Done — is Still waiting: asked again a month on, never
+      // leaving the renewal under way with nothing to end it.
+      if (r.renewal && asked === 'done' && renewing) {
+        return this.stillWaiting(
+          trx,
+          p,
+          { ...ofDocument(r), renewal_expected_on: String(r.renewal_expected_on) },
+          today,
+          meta,
+        );
       }
       const { action, ...set } = await decide(trx, ofDocument(r), today);
       const updated = await trx
@@ -556,6 +661,18 @@ const noLongerNeeded = () =>
     'This document is no longer needed, so nothing reminds of it. Mark it needed again to be reminded.',
   );
 
+/**
+ * A paper whose renewal is under way (0135) is reminded of its dates by
+ * nothing: said when a reminder made from them is asked to remind again —
+ * by a route first, and by the database (FDV06) for whichever did not.
+ */
+export const renewalUnderWay = () =>
+  new ApiError(
+    409,
+    'renewal_under_way',
+    'This paper’s renewal is under way, so its dates remind of nothing until it ends.',
+  );
+
 /** A turning-13 reminder is the owners' (0066): said to anybody else as a refusal. */
 function mustBeOwner(p: Principal): void {
   if (p.role !== 'owner') {
@@ -584,6 +701,7 @@ function view(r: Row, title: string | null, today: string, word: string | null):
     note: r.note,
     recurrence: r.recurrence,
     review: r.review,
+    renewal: r.renewal,
     status: r.status,
     snoozed_until: snoozed,
     label: reminderLabel(fireAt, today, r.status, snoozed),

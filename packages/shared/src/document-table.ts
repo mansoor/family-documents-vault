@@ -57,6 +57,9 @@ export const STATUS_ORDER: readonly StatusValue[] = [
   'expired',
   'expiring_soon',
   'needs_info',
+  // Its renewal under way (0.9.0-dev.105): nothing to do until the new one
+  // is expected, so after what needs doing and before what is in date.
+  'renewing',
   'active',
   'valid',
   'superseded',

@@ -22,6 +22,13 @@ export interface DateValue {
  * whatever the expiry and what is missing, second only to `superseded`. New since 0.9.0: an
  * older client shows it, as every value it has not heard of, by its label
  * (API spec, rule 3), and is never told it has expired.
+ *
+ * `renewing` (0.9.0-dev.105, `features.renewal_under_way`): a paper whose
+ * renewal somebody said is under way — the new one applied for and not yet
+ * here. It stands in for whatever its expiry would say (expired, expiring
+ * or in date), calmly: nothing is to be done until the day the new one is
+ * expected. An older client shows it, as every value it has not heard of, by
+ * its label.
  */
 export type StatusValue =
   | 'active'
@@ -31,7 +38,8 @@ export type StatusValue =
   | 'needs_info'
   | 'superseded'
   | 'missing'
-  | 'no_longer_needed';
+  | 'no_longer_needed'
+  | 'renewing';
 
 export interface Status {
   value: StatusValue;
@@ -203,6 +211,14 @@ export interface DocumentView {
    */
   no_longer_needed?: NoLongerNeededView | null;
   /**
+   * Its renewal is under way (0.9.0-dev.105, `features.renewal_under_way`):
+   * the new one applied for, and expected by `expected_on`. Null while it is
+   * not, which is always so on an older vault (absent). Its status is then
+   * `renewing`; its reminders made from its dates wait, and one reminder
+   * asks on the day it is expected whether the new one has arrived.
+   */
+  renewal_under_way?: RenewalUnderWayView | null;
+  /**
    * The reader sees it only as its person's caregiver (0.9.0, H1b,
    * `features.caregivers`): one of their Only me Medical papers, given by a
    * grant — read-only, said "Shared with you as caregiver". Absent for every
@@ -217,6 +233,23 @@ export const NO_LONGER_NEEDED_REASON_MAX = 200;
 
 /** What a document no longer needed says for its status, to every client (0.9.0). */
 export const NO_LONGER_NEEDED_LABEL = 'No longer needed';
+
+/** What a paper whose renewal is under way says for its status, to every client (0.9.0-dev.105). */
+export const RENEWING_LABEL = 'Renewing';
+
+/** A paper's renewal under way (0.9.0-dev.105): when the new one is expected, and who said so. */
+export interface RenewalUnderWayView {
+  /** The day the new one is expected, on the household's calendar (YYYY-MM-DD). */
+  expected_on: string;
+  /** When it was marked. */
+  at: string;
+  /**
+   * Who marked it, as the household knows them — on the activity log's
+   * terms, as `NoLongerNeededView.by_name`: null to a viewer, and when that
+   * person has left the household.
+   */
+  by_name: string | null;
+}
 
 /** What a replacement the reader may not see is called: never its title, nor its id. */
 export const ANOTHER_DOCUMENT = 'another document';
@@ -1436,6 +1469,11 @@ export interface StatusInput {
   /** Marked no longer needed (0.9.0): its expiry, and what it lacks, say nothing. */
   no_longer_needed?: boolean;
   /**
+   * The day its renewal is expected, while one is under way (0.9.0-dev.105):
+   * its expiry says Renewing instead, whatever it would have said.
+   */
+  renewal_expected?: string | null;
+  /**
    * The required fields it has no value for, as `missingFields` finds them
    * (0.5.7). Left out, only the expiry date is asked for, as before.
    */
@@ -1471,6 +1509,9 @@ export function deriveStatus(doc: StatusInput, todayIso: string): Status {
     if (!missing.some((m) => m.key === 'expires')) missing.push({ key: 'expires', label: null });
     return needsInfo(missing);
   }
+  // Its renewal under way (0.9.0-dev.105): said calmly, in place of whatever
+  // its expiry says — the new one is on its way, and nothing is to be done.
+  if (doc.renewal_expected) return { value: 'renewing', label: RENEWING_LABEL };
 
   const days = daysBetween(todayIso, doc.expires.date);
   if (days < 0) return { value: 'expired', label: `Expired ${formatDate(doc.expires)}` };

@@ -583,6 +583,10 @@ const COLUMNS = sql.raw(
     'no_longer_needed_reason',
     'no_longer_needed_reason_sealed',
     'replaced_by',
+    // Its renewal under way (0135): the day expected, when and by whom.
+    'renewal_expected_on',
+    'renewal_marked_at',
+    'renewal_marked_by',
   ]
     .map((c) => `d.${c}`)
     .join(', '),
@@ -946,6 +950,7 @@ type StatusRow = Pick<
   | 'extra'
   | 'sealed_details'
   | 'no_longer_needed_at'
+  | 'renewal_expected_on'
 > & { has_notes: boolean; has_sealed_notes: boolean };
 
 const STATUS_COLUMNS = sql.raw(
@@ -966,6 +971,7 @@ const STATUS_COLUMNS = sql.raw(
     'extra',
     'sealed_details',
     'no_longer_needed_at',
+    'renewal_expected_on',
   ]
     .map((c) => `d.${c}`)
     .concat(['d.notes is not null as has_notes', 'd.notes_sealed is not null as has_sealed_notes'])

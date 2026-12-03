@@ -32,6 +32,8 @@ export interface DerivedReminder {
   snoozed_until: string | null;
   acknowledged_by: string | null;
   acknowledged_at: string | null;
+  /** Waiting while its renewal was under way (0135); absent from what was kept before. */
+  held?: boolean;
 }
 
 /**
@@ -75,6 +77,7 @@ export async function derivedAsTheyAre(trx: Db, documentId: string): Promise<Der
         sql<string | null>`to_char(snoozed_until, 'YYYY-MM-DD')`.as('snoozed_until'),
         'acknowledged_by',
         'acknowledged_at',
+        'held',
       ])
       .where('document_id', '=', documentId)
       .where('kind', '=', 'derived')
@@ -86,6 +89,7 @@ export async function derivedAsTheyAre(trx: Db, documentId: string): Promise<Der
     snoozed_until: r.snoozed_until,
     acknowledged_by: r.acknowledged_by,
     acknowledged_at: r.acknowledged_at ? r.acknowledged_at.toISOString() : null,
+    held: r.held,
   }));
 }
 
@@ -177,6 +181,8 @@ export async function putDerivedBack(
         snoozed_until: d.snoozed_until,
         acknowledged_by: d.acknowledged_by,
         acknowledged_at: d.acknowledged_at ? new Date(d.acknowledged_at) : null,
+        // Held only as it was resolved, waiting for its renewal (0135).
+        held: d.held === true && d.status === 'resolved',
       })
       .where('document_id', '=', documentId)
       .where('kind', '=', 'derived')
@@ -226,10 +232,16 @@ export function storedDerived(raw: unknown): DerivedReminder[] {
             snoozed_until: str(d.snoozed_until),
             acknowledged_by: str(d.acknowledged_by),
             acknowledged_at: str(d.acknowledged_at),
+            ...(d.held === true ? { held: true } : {}),
           },
         ]
       : [],
   );
+}
+
+/** A renewal under way's expected day as kept for an Undo (0135), or null. */
+export function storedRenewal(raw: unknown): string | null {
+  return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
 }
 
 /** A log line's id as kept, or null. */

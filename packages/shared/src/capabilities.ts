@@ -921,6 +921,22 @@ export interface CapabilityFeatures {
    * older vaults.
    */
   security_questions?: boolean;
+  /**
+   * Renewal under way (0.9.0-dev.105): POST
+   * /documents/{id}/renewal-under-way (`expected_on`, a day after today and
+   * within two years; left out, three months from today on the household's
+   * calendar; or `still_waiting: true`, a month on) and DELETE to stop it,
+   * for whoever may change the document, on a paper with an Expires date
+   * (`renewalOffered`). While it is under way the document's status is
+   * `renewing`, its `renewal_under_way` says when the new one is expected,
+   * its reminders made from its dates wait (none listed, none sent), and on
+   * the expected day one reminder asks whether the new one has arrived
+   * (`ReminderView.renewal`). It ends by itself when its Expires date is
+   * moved later — by an edit, or a new version's dates used — and its
+   * reminders come back as they were when it is stopped. GET
+   * /documents?status=renewing lists them. Absent from older vaults.
+   */
+  renewal_under_way?: boolean;
 }
 
 export interface CapabilityLimits {

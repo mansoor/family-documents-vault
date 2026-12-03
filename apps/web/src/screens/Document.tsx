@@ -44,6 +44,7 @@ import {
   NoLongerNeededBanner,
   NoLongerNeededInfo,
 } from '../no-longer-needed.js';
+import { RenewalLine } from '../renewal-under-way.js';
 import { DocPanes, type DocPanesView } from '../doc-panes.js';
 import { PageViewer } from '../page-viewer.js';
 import { useOpenedOnPage } from '../recently-opened.js';
@@ -564,6 +565,14 @@ function OneDocumentView(props: DocumentViewProps) {
         mayChange={mayChangeIt}
         open={aboutUnneeded}
         id={own('nln-about')}
+        onChanged={(saved) => setData((d) => (d ? { ...d, doc: saved } : d))}
+      />
+      {/* Renewal under way (0.9.0-dev.105): Renewing, expected by when, a
+          new day and the stop — or, on a paper running out, the action. */}
+      <RenewalLine
+        doc={doc}
+        type={type}
+        mayChange={mayChangeIt}
         onChanged={(saved) => setData((d) => (d ? { ...d, doc: saved } : d))}
       />
       {askAgain && (

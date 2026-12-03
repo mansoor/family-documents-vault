@@ -211,6 +211,8 @@ describe('buildCapabilities', () => {
       // Recovery codes and security questions (0.9.0-dev.104).
       recovery_codes: true,
       security_questions: true,
+      // A paper's renewal under way (0.9.0-dev.105).
+      renewal_under_way: true,
     });
     // Never on the hosted edition, whose operator keeps the backups.
     expect(buildCapabilities({ ...config, edition: 'hosted' }).features).not.toHaveProperty(

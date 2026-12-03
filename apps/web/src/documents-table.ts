@@ -211,6 +211,8 @@ const STATUSES: readonly string[] = [
   'expired',
   'expiring_soon',
   'needs_info',
+  // Its new one applied for (0.9.0-dev.105): neither Expired nor Expiring.
+  'renewing',
   'active',
   'valid',
   // Kept, but no longer needed (0.9.0): among Any status, never the others.
@@ -589,6 +591,7 @@ export const STATUS_WORDS: Record<string, string> = {
   expired: 'Expired',
   expiring_soon: 'Expiring soon',
   needs_info: 'Needs details',
+  renewing: 'Renewing',
   active: 'In date',
   valid: 'Nothing to renew',
   no_longer_needed: 'No longer needed',

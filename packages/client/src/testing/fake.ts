@@ -270,6 +270,11 @@ import {
   libraryHasName,
   missingFields,
   NO_LONGER_NEEDED_REASON_MAX,
+  renewalExpectedDefault,
+  renewalExpectedProblem,
+  renewalOffered,
+  renewalQuestion,
+  renewalStillWaiting,
   nextReminder,
   remindingDateOptional,
   parseRecurrence,
@@ -1108,6 +1113,12 @@ type FakeDocument = {
     reason: string | null;
     replaced_by: string | null;
   } | null;
+  /**
+   * Its renewal under way (0.9.0-dev.105): the day the new one is expected,
+   * when and by whom (a member id) it was marked, as the real vault keeps
+   * it. Absent or null while none is.
+   */
+  renewal_under_way?: { expected_on: string; at: string; by: string | null } | null;
   /**
    * Where the original is, as a place in somebody's cabinet (0.9.0, C3), as
    * the real vault keeps it: the names, and whose folder it is while it is
@@ -4357,6 +4368,7 @@ export function createFakeVault(): {
             filed_on: new Date().toISOString().slice(0, 10),
             owner_member_id: doc.owner_member_id ?? null,
             household_owned: doc.household_owned === true,
+            renewal_expected: doc.renewal_under_way?.expected_on ?? null,
             updated_at: v?.uploaded_at ?? new Date().toISOString(),
             version: v
               ? {
@@ -4613,6 +4625,8 @@ export function createFakeVault(): {
           // Recovery codes and security questions (0.9.0-dev.104).
           recovery_codes: true,
           security_questions: true,
+          // A paper's renewal under way (0.9.0-dev.105).
+          renewal_under_way: true,
           // Connected apps (0.9.0, APP1).
           connected_apps: true,
           connected_app_reads: true,
@@ -4922,6 +4936,23 @@ export function createFakeVault(): {
         (d.visibility === 'adults' && can(who.role, 'document.see_adults')) ||
         (d.visibility === 'private' && d.owner_member_id === who.memberId);
       return seen ? { id: d.id, title: d.title } : null;
+    };
+    /**
+     * A renewal under way ended (0.9.0-dev.105), as the real vault ends it:
+     * its question done with; its reminders made from its dates, which the
+     * fake hid while it was under way, listed again.
+     */
+    const endRenewal = (doc: FakeDocument) => {
+      doc.renewal_under_way = null;
+      for (const r of state.reminders) {
+        if (
+          r.document_id === doc.id &&
+          r.renewal === true &&
+          ['scheduled', 'due', 'snoozed'].includes(r.status)
+        ) {
+          r.status = 'resolved';
+        }
+      }
     };
     /** Whoever asks, by member: a place's folder is named to its setter alone (C3). */
     const askerMember = () => {
@@ -6136,6 +6167,113 @@ export function createFakeVault(): {
         .filter((d) => !statuses || statuses.includes(d.status.value));
       return ok({ items: listed, next_cursor: null, has_more: false });
     }
+    // Renewal under way, its day moved on, and stopped (0.9.0-dev.105), as
+    // the real vault keeps it: for whoever may change it, on a paper with an
+    // Expires date; its question on the expected day.
+    const renewalAt = /^\/api\/v1\/documents\/([^/]+)\/renewal-under-way$/.exec(path);
+    if (renewalAt && (init.method === 'POST' || init.method === 'DELETE')) {
+      const s = session();
+      if (!('id' in s)) return s;
+      const who = whoOf(s);
+      if (!can(who.role, 'document.edit')) {
+        return fail(403, 'forbidden', refusalFor('document.edit'));
+      }
+      const doc = state.documents.find(
+        (d) => d.id === decodeURIComponent(renewalAt[1] as string) && !d.deleted_at,
+      );
+      if (!doc) return fail(404, 'not_found', 'That document is not in the vault.');
+      if (who.role === 'teen' && doc.owner_member_id !== who.memberId) {
+        return fail(403, 'forbidden', 'You can only change your own documents.');
+      }
+      if (init.method === 'DELETE') {
+        if (doc.renewal_under_way) {
+          endRenewal(doc);
+          doc.revision = (doc.revision ?? 1) + 1;
+        }
+        return ok(viewOf(doc));
+      }
+      const asked = body as { expected_on?: string; still_waiting?: boolean };
+      if (asked.expected_on !== undefined && asked.still_waiting === true) {
+        return fail(
+          422,
+          'validation_failed',
+          'Send a day, or Still waiting, not both.',
+          'still_waiting',
+        );
+      }
+      if (doc.no_longer_needed) {
+        return fail(
+          409,
+          'no_longer_needed',
+          'This document is no longer needed. Mark it needed again first.',
+        );
+      }
+      const kind = state.types.find((t) => t.key === doc.type_key) ?? null;
+      if (!renewalOffered({ type_key: doc.type_key ?? null, expires: doc.expires ?? null }, kind)) {
+        return fail(
+          422,
+          'validation_failed',
+          'Only a paper with an Expires date can have its renewal under way.',
+          'expires',
+        );
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const already = doc.renewal_under_way?.expected_on ?? null;
+      if (asked.still_waiting === true && already === null) {
+        return fail(
+          409,
+          'renewal_not_under_way',
+          'This paper’s renewal is not under way. Mark it first.',
+        );
+      }
+      const expected =
+        asked.still_waiting === true && already !== null
+          ? renewalStillWaiting(already, today)
+          : (asked.expected_on ?? renewalExpectedDefault(today));
+      const problem = renewalExpectedProblem(expected, today);
+      if (problem) return fail(422, 'validation_failed', problem, 'expected_on');
+      if (already === expected) return ok(viewOf(doc));
+      doc.renewal_under_way = {
+        expected_on: expected,
+        at: doc.renewal_under_way?.at ?? new Date().toISOString(),
+        by: doc.renewal_under_way?.by ?? who.memberId,
+      };
+      doc.revision = (doc.revision ?? 1) + 1;
+      const status = expected <= today ? 'due' : 'scheduled';
+      const question = state.reminders.find(
+        (r) =>
+          r.document_id === doc.id &&
+          r.renewal === true &&
+          ['scheduled', 'due', 'snoozed'].includes(r.status),
+      );
+      if (question) {
+        Object.assign(question, {
+          fire_at: expected,
+          status,
+          snoozed_until: null,
+          label: reminderLabel(expected, today, status, null),
+        });
+      } else {
+        state.reminders.push({
+          id: next('reminder'),
+          document_id: doc.id,
+          document_title: doc.title,
+          kind: 'manual',
+          fire_at: expected,
+          lead_days: null,
+          note: renewalQuestion(kind?.label ?? null),
+          recurrence: null,
+          review: false,
+          renewal: true,
+          status,
+          snoozed_until: null,
+          label: reminderLabel(expected, today, status, null),
+          source: null,
+          about: null,
+        });
+      }
+      return ok(viewOf(doc));
+    }
     // No longer needed, and needed again (0.9.0), as the real vault keeps it:
     // for whoever may change it, replaced by one they can see, its reminders
     // resolved as it is marked.
@@ -6192,6 +6330,8 @@ export function createFakeVault(): {
           return fail(422, 'validation_failed', 'A document cannot replace itself.', 'replaced_by');
         }
       }
+      // Its renewal under way ends with it (0.9.0-dev.105).
+      if (doc.renewal_under_way) endRenewal(doc);
       doc.no_longer_needed = {
         at: doc.no_longer_needed?.at ?? new Date().toISOString(),
         by: doc.no_longer_needed?.by ?? who.memberId,
@@ -6484,7 +6624,27 @@ export function createFakeVault(): {
       }
       if (body.issued_by !== undefined) doc.issued_by = tidy(body.issued_by as string | null);
       if (body.issued !== undefined) doc.issued = body.issued as DateValue | null;
-      if (body.expires !== undefined) doc.expires = body.expires as DateValue | null;
+      if (body.expires !== undefined) {
+        const was = doc.expires?.date ?? null;
+        doc.expires = body.expires as DateValue | null;
+        // Its renewal under way ends as Expires moves later, or is taken
+        // away (0.9.0-dev.105), as the real vault ends it.
+        const now = doc.expires?.date ?? null;
+        if (doc.renewal_under_way && (now === null || was === null || now > was)) {
+          endRenewal(doc);
+        }
+      }
+      // And as its kind becomes one with nothing to renew (a bill, a Will, a
+      // note): Renewing is never said of a paper that does not expire.
+      if (
+        doc.renewal_under_way &&
+        !renewalOffered(
+          { type_key: doc.type_key ?? null, expires: doc.expires ?? null },
+          state.types.find((t) => t.key === doc.type_key) ?? null,
+        )
+      ) {
+        endRenewal(doc);
+      }
       if (body.notes !== undefined) {
         const before = doc.notes ?? null;
         doc.notes = note(body.notes as string | null);
@@ -11408,11 +11568,18 @@ export function createFakeVault(): {
       if (!('id' in s)) return s;
       // Nothing reminds of a document no longer needed (0.9.0).
       const unneeded = new Set(state.documents.filter((d) => d.no_longer_needed).map((d) => d.id));
+      // Nor of its dates while its renewal is under way (0.9.0-dev.105):
+      // they wait, and come back when it ends.
+      const renewing = new Set(state.documents.filter((d) => d.renewal_under_way).map((d) => d.id));
       // One document's (0.9.0, H3).
       const only = param(url, 'document_id') ?? null;
       return ok({
         items: state.reminders.filter(
-          (r) => !unneeded.has(r.document_id) && (only === null || r.document_id === only),
+          (r) =>
+            !unneeded.has(r.document_id) &&
+            !(r.kind === 'derived' && renewing.has(r.document_id)) &&
+            !(r.renewal === true && !['scheduled', 'due', 'snoozed'].includes(r.status)) &&
+            (only === null || r.document_id === only),
         ),
       });
     }
@@ -11520,6 +11687,14 @@ export function createFakeVault(): {
           'not_found',
           'Only a reminder somebody set by hand can be removed, never one made from a date.',
         );
+      // The question on a renewal's expected day (0.9.0-dev.105) goes with the renewal.
+      if (state.reminders[at]?.renewal === true) {
+        return fail(
+          409,
+          'renewal_question',
+          'This asks whether the new one has arrived. Answer it, or stop the renewal on the document.',
+        );
+      }
       state.reminders.splice(at, 1);
       return empty();
     }
@@ -12215,6 +12390,16 @@ function documentView(
             : null,
         }
       : null,
+    // Its renewal under way (0.9.0-dev.105), as the real vault says it.
+    renewal_under_way: doc.renewal_under_way
+      ? {
+          expected_on: doc.renewal_under_way.expected_on,
+          at: doc.renewal_under_way.at,
+          by_name: doc.renewal_under_way.by
+            ? (opts.editorName?.(doc.renewal_under_way.by) ?? null)
+            : null,
+        }
+      : null,
     etag: etagOf(doc),
     status: deriveStatus(
       {
@@ -12223,6 +12408,7 @@ function documentView(
         household_owned: doc.household_owned === true,
         expires,
         no_longer_needed: Boolean(doc.no_longer_needed),
+        renewal_expected: doc.renewal_under_way?.expected_on ?? null,
         // Never, to whoever may not see where the original is kept, that a
         // document needs it (5.41) — and so never in the table's sort or
         // filter by status either, which are this (R2).

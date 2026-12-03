@@ -2483,8 +2483,9 @@ describe('reminders from any date, on the web (5.16b)', () => {
       .getAllByRole('button')
       .slice(1)
       .map((b) => b.textContent)
-      // Not a snooze: the way to say its document is no longer needed (0.9.0).
-      .filter((words) => words !== 'Not needed any more');
+      // Not a snooze: the way to say its document is no longer needed (0.9.0),
+      // nor that its renewal is under way (0.9.0-dev.105).
+      .filter((words) => words !== 'Not needed any more' && words !== 'Renewal under way');
   const snoozedTo = (state: FakeState, id: string) =>
     state.calls.find((c) => c.url.endsWith(`/reminders/${id}/snooze`))?.body;
 

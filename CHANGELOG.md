@@ -6,6 +6,17 @@ All notable changes to Family Document Vault. The format follows
 
 ## [Unreleased]
 
+## [0.9.0-dev.105] - 2026-12-02 — a renewal under way
+
+### Added
+
+- **Renewal under way.** When you have sent a paper off to be renewed — a passport, a licence, a visa — choose **Renewal under way** on its page or in its ⋯ (while it is expiring or has expired), or beside its reminder on Needs attention, and answer "When do you expect the new one?". The day starts three months from today; pick another if you know better. Only whoever may change the document can do this, and only for papers with an Expires date: never for bills, whose due date brings the next reminder.
+- **Renewing, calmly.** While it waits the paper says **Renewing** everywhere, with "expected by 3 Mar" on its page, instead of Expired or Expiring. It leaves Needs attention and the bell, and nobody is reminded that it expires. The Documents filter has a **Renewing** choice.
+- **On the expected day the vault asks "Has the new passport arrived?"**, with **Add the new one** (its page, where you add the new version), **Still waiting** (it asks again a month later) and **Not needed any more**. Done on it from an older phone app counts as Still waiting.
+- **It ends by itself** when the new one's later Expires date is used — from its pages, an edit, or a new version added from a batch — when its kind is changed to one that doesn't expire, or when the paper is marked no longer needed. **Stop: renewal not under way** on its page or in its ⋯ ends it by hand, and its reminders come back as they were, a snooze included. Marking it, a new day and stopping each have an Undo on its page, and an Undo of the new dates puts the renewal back.
+- **Activity** says when a renewal was marked, when the expected day moved, and when and why it ended. An export includes it.
+- **For apps:** `features.renewal_under_way`, the `renewing` status (connected apps see it too) and the routes the phone app will use; see the API changelog.
+
 ## [0.9.0-dev.104] - 2026-11-25 — getting back in without your second step
 
 ### Added

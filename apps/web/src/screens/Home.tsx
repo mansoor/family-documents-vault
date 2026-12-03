@@ -103,8 +103,10 @@ export function HomeScreen() {
           title: r.document_title ?? 'Untitled',
           // The date it is about, in its kind's words (0.5.15): "Due date:
           // 10 Oct, in 7 days".
-          label: r.about ?? r.label,
-          tone: 'danger' as const,
+          // A renewal under way's question (0.9.0-dev.105) asks itself: "Has
+          // the new passport arrived?", calmly.
+          label: r.renewal && r.note ? r.note : (r.about ?? r.label),
+          tone: r.renewal ? ('warn' as const) : ('danger' as const),
         })),
         ...docs.items
           .filter((d) => ['expired', 'needs_info'].includes(d.status.value) && !reminded.has(d.id))
@@ -867,6 +869,7 @@ export function DocRow({
         onTrashed={onTrashed}
         onRemoved={onRemoved}
         print={print}
+        types={types ?? undefined}
       />
       {pinned && (
         <button

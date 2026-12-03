@@ -123,6 +123,8 @@ export interface FakeReadableDoc {
   filed_on: string;
   owner_member_id: string | null;
   household_owned: boolean;
+  /** The day its renewal under way expects the new one (0.9.0-dev.105); absent or null for none. */
+  renewal_expected?: string | null;
   /** When it last changed, as far as the fake knows. */
   updated_at: string;
   version: { id: string; bytes: Uint8Array; mime: string; filename: string } | null;
@@ -1167,6 +1169,8 @@ export function fakeAppRoutes(d: FakeAppDeps) {
           owner_member_id: x.owner_member_id,
           household_owned: x.household_owned,
           expires: x.expires,
+          // An app is told `renewing` as the family is (0.9.0-dev.105).
+          renewal_expected: x.renewal_expected ?? null,
         },
         today,
       );

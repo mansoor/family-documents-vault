@@ -69,6 +69,8 @@ interface SealedRow {
   sealed_details: string[];
   /** Marked no longer needed (0082): its status says so. */
   no_longer_needed_at: Date | null;
+  /** Its renewal under way (0135): its status says Renewing. */
+  renewal_expected_on: string | null;
   /** Its newest pages' text, sealed; null when there is none. */
   content_cipher: Buffer | null;
   wrapped_by_scope: string | null;
@@ -100,6 +102,7 @@ export class SealedSearchService {
                d.identifier, d.physical_location, d.original_place, d.source_folder,
                d.tags, d.notes, d.extra,
                d.notes_sealed, d.extra_sealed, d.sealed_details, d.no_longer_needed_at,
+               d.renewal_expected_on,
                t.content_cipher, t.wrapped_by_scope
           from document d
           left join lateral (

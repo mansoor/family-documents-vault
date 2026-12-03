@@ -4287,6 +4287,86 @@ export const contractScenarios: Scenario[] = [
     },
   },
   {
+    name: 'a renewal under way: Renewing in place of Expired, its dates reminding of nothing, one question on the day, a month on, and ended by a later Expires or by hand (0.9.0-dev.105)',
+    run: async (api, ctx) => {
+      const token = (ctx.tokens as Tokens).access_token;
+      const me = await api.me(token);
+      const day = (days: number) =>
+        new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+      const passport = await api.createDocument(token, {
+        type_key: 'passport',
+        title: 'Contract renewing passport',
+        owner_member_id: me.member_id,
+        identifier: 'RN-0001',
+        expires: { date: day(-10), precision: 'day' },
+      });
+      expect(passport.status.value).toBe('expired');
+      expect(passport.renewal_under_way ?? null).toBeNull();
+      // Three months on unless another day is chosen.
+      const marked = await api.markRenewalUnderWay(token, passport.id);
+      expect(marked.status).toEqual({ value: 'renewing', label: 'Renewing' });
+      const expected = marked.renewal_under_way?.expected_on ?? '';
+      expect(expected > day(85) && expected < day(95)).toBe(true);
+      // Its dates remind of nothing; one question waits for the day.
+      const mine = async () =>
+        (await api.reminders(token)).items.filter((r) => r.document_id === passport.id);
+      expect((await mine()).map((r) => [r.renewal === true, r.note, r.fire_at])).toEqual([
+        [true, 'Has the new passport arrived?', expected],
+      ]);
+      const ids = async (status: string) =>
+        (await api.documents(token, { status })).items.map((d) => d.id);
+      expect(await ids('renewing')).toContain(passport.id);
+      expect(await ids('expired')).not.toContain(passport.id);
+      // Still waiting: a month on, and the question with it; marked as it was.
+      const later = await api.markRenewalUnderWay(token, passport.id, { still_waiting: true });
+      expect((later.renewal_under_way?.expected_on ?? '') > expected).toBe(true);
+      expect(later.renewal_under_way?.at).toBe(marked.renewal_under_way?.at);
+      const [question] = await mine();
+      expect(question?.fire_at).toBe(later.renewal_under_way?.expected_on);
+      // Never a day gone by, nor a day and Still waiting at once.
+      for (const [body, detail] of [
+        [{ expected_on: day(-1) }, 'expected_on'],
+        [{ expected_on: day(30), still_waiting: true }, 'still_waiting'],
+      ] as const) {
+        const refused = await refusal(api.markRenewalUnderWay(token, passport.id, body));
+        expect([refused.status, refused.code, refused.detail]).toEqual([
+          422,
+          'validation_failed',
+          detail,
+        ]);
+      }
+      // The question goes with the renewal, never by itself.
+      const kept = await refusal(api.deleteReminder(token, question?.id ?? ''));
+      expect([kept.status, kept.code]).toEqual([409, 'renewal_question']);
+      // Stopped by hand: Expired again, and no question.
+      const stopped = await api.stopRenewal(token, passport.id);
+      expect(stopped.status.value).toBe('expired');
+      expect(stopped.renewal_under_way ?? null).toBeNull();
+      expect((await mine()).filter((r) => r.renewal === true)).toEqual([]);
+      // Marked again, and ended by itself as Expires moves later.
+      await api.markRenewalUnderWay(token, passport.id, { expected_on: day(60) });
+      const renewed = await api.updateDocument(token, passport.id, {
+        expires: { date: day(3650), precision: 'day' },
+      });
+      expect(renewed.status.value).toBe('active');
+      expect(renewed.renewal_under_way ?? null).toBeNull();
+      // Only a paper with an Expires date.
+      const none = await api.createDocument(token, {
+        type_key: 'passport',
+        title: 'Contract passport with no date',
+        owner_member_id: me.member_id,
+      });
+      const refused = await refusal(api.markRenewalUnderWay(token, none.id));
+      expect([refused.status, refused.code, refused.detail]).toEqual([
+        422,
+        'validation_failed',
+        'expires',
+      ]);
+      await api.deleteDocument(token, none.id);
+      await api.deleteDocument(token, passport.id);
+    },
+  },
+  {
     name: 'a new version’s details used as a renewal: only on the document as last seen, only for its newest version, and taken back (0.9.0)',
     run: async (api, ctx) => {
       const token = (ctx.tokens as Tokens).access_token;

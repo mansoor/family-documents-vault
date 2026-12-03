@@ -343,6 +343,34 @@ export function eventWords(e: ActivityEvent): (ActivityLine & { named: boolean }
       return line(`${who} marked ${doc} no longer needed`);
     case 'document.needed_again':
       return line(`${who} marked ${doc} needed again`);
+    // 0.9.0-dev.105: its renewal under way — the new one applied for and
+    // expected by a day — moved on, and ended.
+    case 'document.renewal_under_way': {
+      const by = calendarDay(detail.expected_on);
+      const when = by ? `, expected by ${by}` : '';
+      // Put back by an Undo of the dates that ended it (`undone`).
+      return detail.undone === true
+        ? line(`${who} undid a change, so the renewal of ${doc} is under way again${when}`)
+        : line(`${who} marked ${doc} renewal under way${when}`);
+    }
+    case 'document.renewal_expected_changed': {
+      const by = calendarDay(detail.expected_on);
+      const when = by ? `, now expected by ${by}` : '';
+      return detail.still_waiting === true
+        ? line(`${who} is still waiting for the renewal of ${doc}${when}`)
+        : line(`${who} changed when the renewal of ${doc} is expected${when}`);
+    }
+    case 'document.renewal_ended':
+      // Ended by itself as its Expires date moved later (a new version's
+      // dates used, or an edit), as its kind became one that does not expire,
+      // by hand, or with the paper no longer needed.
+      return detail.why === 'stopped'
+        ? line(`${who} said the renewal of ${doc} is not under way`)
+        : detail.why === 'no_longer_needed'
+          ? line(`${who} ended the renewal of ${doc}: it is no longer needed`)
+          : detail.why === 'kind'
+            ? line(`${who} ended the renewal of ${doc}: it’s no longer a paper that expires`)
+            : line(`${who} ended the renewal of ${doc}: its Expires date moved later`);
     case 'document.version_added':
       // The first file of one filed automatically from an app (APP4): its
       // line says so already, and nobody uploaded anything.
@@ -1772,6 +1800,19 @@ function audienceWords(audience: unknown): string {
     default:
       return '';
   }
+}
+
+/** A calendar day, as kept ("2027-03-03"), in words: "3 Mar 2027"; null for anything else. */
+function calendarDay(v: unknown): string | null {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const at = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(at.getTime())) return null;
+  return at.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 /** "5 October at 14:00": a moment, on the household's clock (the 5.26 review). */
