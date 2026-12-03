@@ -347,7 +347,11 @@ export function eventWords(e: ActivityEvent): (ActivityLine & { named: boolean }
     // expected by a day — moved on, and ended.
     case 'document.renewal_under_way': {
       const by = calendarDay(detail.expected_on);
-      return line(`${who} marked ${doc} renewal under way${by ? `, expected by ${by}` : ''}`);
+      const when = by ? `, expected by ${by}` : '';
+      // Put back by an Undo of the dates that ended it (`undone`).
+      return detail.undone === true
+        ? line(`${who} undid a change, so the renewal of ${doc} is under way again${when}`)
+        : line(`${who} marked ${doc} renewal under way${when}`);
     }
     case 'document.renewal_expected_changed': {
       const by = calendarDay(detail.expected_on);
@@ -358,12 +362,15 @@ export function eventWords(e: ActivityEvent): (ActivityLine & { named: boolean }
     }
     case 'document.renewal_ended':
       // Ended by itself as its Expires date moved later (a new version's
-      // dates used, or an edit), by hand, or with the paper no longer needed.
+      // dates used, or an edit), as its kind became one that does not expire,
+      // by hand, or with the paper no longer needed.
       return detail.why === 'stopped'
         ? line(`${who} said the renewal of ${doc} is not under way`)
         : detail.why === 'no_longer_needed'
           ? line(`${who} ended the renewal of ${doc}: it is no longer needed`)
-          : line(`${who} ended the renewal of ${doc}: its Expires date moved later`);
+          : detail.why === 'kind'
+            ? line(`${who} ended the renewal of ${doc}: it’s no longer a paper that expires`)
+            : line(`${who} ended the renewal of ${doc}: its Expires date moved later`);
     case 'document.version_added':
       // The first file of one filed automatically from an app (APP4): its
       // line says so already, and nobody uploaded anything.

@@ -618,6 +618,7 @@ function HitRow({
         title={title}
         onChanged={onChanged}
         onTrashed={onTrashed}
+        types={types ?? undefined}
       />
     </li>
   );
@@ -1052,7 +1053,12 @@ export function RemindersScreen() {
           documentId={r.document_id}
           title={r.document_title}
           ownerMemberId={owner}
-          mayChange={mayChange(storedRole(), session.info?.member_id, { owner_member_id: owner })}
+          // As its page asks it: a caregiver's paper is theirs to read alone.
+          mayChange={mayChange(
+            storedRole(),
+            session.info?.member_id,
+            d ?? { owner_member_id: owner },
+          )}
           onDone={reload}
         />
       );
@@ -1403,6 +1409,7 @@ function AttentionTables(props: {
                           doc={d}
                           onChanged={props.onChanged}
                           onTrashed={props.onTrashed}
+                          types={types ?? undefined}
                         />
                       </div>
                     </td>

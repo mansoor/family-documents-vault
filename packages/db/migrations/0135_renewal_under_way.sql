@@ -112,7 +112,8 @@ create trigger document_renewal_rule before insert or update on document
 -- under way, whoever writes it — made, snoozed again, put back by an Undo,
 -- or by the owning role. With the owner's rights, so it holds for a caller
 -- the row rules would not show the document to. A trigger's function, which
--- nothing can call but its trigger.
+-- nothing can call but its trigger. Its own SQLSTATE, FDV06: the API answers
+-- whatever reaches it as the 409 renewal_under_way its routes give first.
 create function reminder_held_while_renewing() returns trigger
   language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 begin
@@ -128,7 +129,7 @@ begin
                 and d.household_id = new.household_id
                 and d.renewal_expected_on is not null) then
     raise exception 'a document whose renewal is under way is reminded of its dates by nothing'
-      using errcode = 'check_violation';
+      using errcode = 'FDV06';
   end if;
   return new;
 end $$;

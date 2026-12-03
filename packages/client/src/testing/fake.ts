@@ -6634,6 +6634,17 @@ export function createFakeVault(): {
           endRenewal(doc);
         }
       }
+      // And as its kind becomes one with nothing to renew (a bill, a Will, a
+      // note): Renewing is never said of a paper that does not expire.
+      if (
+        doc.renewal_under_way &&
+        !renewalOffered(
+          { type_key: doc.type_key ?? null, expires: doc.expires ?? null },
+          state.types.find((t) => t.key === doc.type_key) ?? null,
+        )
+      ) {
+        endRenewal(doc);
+      }
       if (body.notes !== undefined) {
         const before = doc.notes ?? null;
         doc.notes = note(body.notes as string | null);

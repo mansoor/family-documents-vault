@@ -130,6 +130,42 @@ describe('a renewal under way, on the web (0.9.0-dev.105)', () => {
     });
   });
 
+  it('a row’s ⋯ offers it on a paper run out, and its stop once it is under way', async () => {
+    const menuName = "Actions for “Mansoor's passport”";
+    const state = open('/', [{ ...EXPIRED }]);
+    const more = await screen.findByRole('button', { name: menuName });
+    fireEvent.click(more);
+    let menu = await screen.findByRole('menu', { name: menuName });
+    const item = await within(menu).findByRole('menuitem', { name: 'Renewal under way' });
+    expect(
+      within(menu).queryByRole('menuitem', { name: 'Stop: renewal not under way' }),
+    ).toBeNull();
+    // Beside the paper's other changes: before a new version and the Trash.
+    const items = within(menu)
+      .getAllByRole('menuitem')
+      .map((x) => x.textContent);
+    expect(items.indexOf('Renewal under way')).toBe(items.indexOf('Add a new version') - 1);
+    fireEvent.click(item);
+    const sheet = await screen.findByRole('dialog', { name: 'Renewal under way' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Renewal under way' }));
+    await waitFor(() => expect(state.underWayCalls).toHaveLength(1));
+    expect(state.underWayCalls?.[0]).toMatchObject({ method: 'POST', id: 'doc-1' });
+    expect(await screen.findByText(/“Mansoor's passport” is renewing, expected by/)).toBeVisible();
+
+    // Under way now: the ⋯ offers the stop in its place.
+    fireEvent.click(await screen.findByRole('button', { name: menuName }));
+    menu = await screen.findByRole('menu', { name: menuName });
+    expect(within(menu).queryByRole('menuitem', { name: 'Renewal under way' })).toBeNull();
+    fireEvent.click(
+      await within(menu).findByRole('menuitem', { name: 'Stop: renewal not under way' }),
+    );
+    await waitFor(() => expect(state.underWayCalls).toHaveLength(2));
+    expect(state.underWayCalls?.[1]).toMatchObject({ method: 'DELETE', id: 'doc-1' });
+    expect(
+      await screen.findByText(/“Mansoor's passport” is not renewing any more/),
+    ).toBeInTheDocument();
+  });
+
   it('never for a viewer', async () => {
     open('/documents/doc-1', [{ ...EXPIRED }], 'viewer');
     await screen.findByRole('button', { name: 'Download' });

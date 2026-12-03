@@ -869,6 +869,7 @@ export function DocRow({
         onTrashed={onTrashed}
         onRemoved={onRemoved}
         print={print}
+        types={types ?? undefined}
       />
       {pinned && (
         <button

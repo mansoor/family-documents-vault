@@ -1,6 +1,18 @@
-import { can, NOTE_KIND, visibilityChoices, type DocumentView, type Role } from '@fdv/shared';
+import {
+  can,
+  expectedByWords,
+  localToday,
+  NOTE_KIND,
+  RENEWAL_STOP_LABEL,
+  RENEWAL_UNDER_WAY_LABEL,
+  visibilityChoices,
+  type DocumentTypeView,
+  type DocumentView,
+  type Role,
+} from '@fdv/shared';
 import {
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -33,6 +45,8 @@ import {
 import { createUploadKeys, whileInProgress } from './upload-keys.js';
 import { NeededAgainQuestion } from './no-longer-needed.js';
 import { PrintFromRow } from './print-document.js';
+import { RenewalSheet, renewalOfferedHere } from './renewal-under-way.js';
+import { useFamilyZone } from './family-time.js';
 
 /**
  * Quick actions on every document (5.4): a ⋯ beside each row in a list
@@ -53,6 +67,8 @@ export type DocAction =
   | 'uncollect'
   | 'essential'
   | 'version'
+  | 'renewal'
+  | 'renewal_stop'
   | 'trash';
 
 /** The collection a row is in, on that collection's page (5.15). */
@@ -95,6 +111,8 @@ export function mayChange(
  * may change, on that collection's page. `print`: the list offers Print
  * (the Documents table's ⋯, and a collection's: the owner's ask of 24 Nov
  * 2026), which goes beside Download, as on the document's page.
+ * `renewal`: Renewal under way is offered (`offer`), as its page offers it,
+ * or — under way already — its stop (`stop`), for whoever may change it.
  */
 export function actionsFor(
   role: Role,
@@ -105,7 +123,12 @@ export function actionsFor(
         'owner_member_id' | 'visibility' | 'latest_version_id' | 'filed_by_me' | 'file_removed'
       > & { type_key?: string | null; caregiver?: true | undefined })
     | null,
-  collections: { collections: boolean; uncollect: boolean; print?: boolean } = {
+  collections: {
+    collections: boolean;
+    uncollect: boolean;
+    print?: boolean;
+    renewal?: 'offer' | 'stop' | null | undefined;
+  } = {
     collections: false,
     uncollect: false,
   },
@@ -148,6 +171,9 @@ export function actionsFor(
   // No longer needed (0.9.0) is a property, set with the details (Edit
   // details), not a menu's item: not a thing often done (the owner, 24 Oct).
   // A note has no file, nor ever a version (the N1 review).
+  // A renewal under way (0.9.0-dev.105): marked, or stopped, as on its page.
+  if (changes && collections.renewal === 'offer') actions.push('renewal');
+  if (changes && collections.renewal === 'stop') actions.push('renewal_stop');
   if (changes && can(role, 'document.add') && doc.type_key !== NOTE_KIND) actions.push('version');
   if (changes) actions.push('trash');
   return actions;
@@ -177,16 +203,20 @@ function labelFor(action: DocAction, doc: DocumentView | null): string {
       return essentialLabel(doc?.is_essential === true);
     case 'version':
       return 'Add a new version';
+    case 'renewal':
+      return RENEWAL_UNDER_WAY_LABEL;
+    case 'renewal_stop':
+      return RENEWAL_STOP_LABEL;
     case 'trash':
       return 'Move to the Trash';
   }
 }
 
 /**
- * The most the menu can be: an owner's twelve items on a collection's page,
- * 44 px each, and its edges.
+ * The most the menu can be: an owner's thirteen items on a collection's
+ * page, 44 px each, and its edges.
  */
-const MENU_TALLEST = 12 * 44 + 18;
+const MENU_TALLEST = 13 * 44 + 18;
 /** However little room there is, three items and a bit, so it is seen to scroll. */
 const MENU_SHORTEST = 132;
 
@@ -244,6 +274,12 @@ export function DocActions(props: {
    * since 0.9.0-dev.102 Home's Recent and the cabinet's papers too.
    */
   print?: boolean | undefined;
+  /**
+   * The household's kinds, when the list has them: whether its paper may
+   * have its renewal under way. Without them the ⋯ asks for them itself,
+   * only for a paper that might.
+   */
+  types?: readonly DocumentTypeView[] | undefined;
 }) {
   const { withToken, guarded, session, caps } = useApp();
   const navigate = useNavigate();
@@ -261,7 +297,7 @@ export function DocActions(props: {
     error: null,
   });
   const [sheet, setSheet] = useState<
-    'share' | 'visibility' | 'collect' | 'trash' | 'ask_again' | 'print' | null
+    'share' | 'visibility' | 'collect' | 'trash' | 'ask_again' | 'print' | 'renewal' | null
   >(null);
   // What the sheet holds is on its way: Escape leaves it open until it is done.
   const [sheetBusy, setSheetBusy] = useState(false);
@@ -298,10 +334,47 @@ export function DocActions(props: {
   const doc = saved && drawn && saved.replaces.includes(drawn.etag) ? saved.doc : drawn;
   const memberId = session.info?.member_id;
   const role = storedRole();
+  const zone = useFamilyZone();
+  // Its kind, for Renewal under way: the list's, or asked for once, and
+  // only for a paper running out that whoever asks may change.
+  const [askedTypes, setAskedTypes] = useState<readonly DocumentTypeView[] | null>(null);
+  const types = props.types ?? askedTypes;
+  const mayChangeIt = doc !== null && mayChange(role, memberId, doc);
+  const mightRenew =
+    mayChangeIt &&
+    doc !== null &&
+    !doc.renewal_under_way &&
+    doc.expires !== null &&
+    (doc.status.value === 'expired' || doc.status.value === 'expiring_soon');
+  const needTypes = menu !== null && mightRenew && types === null;
+  useEffect(() => {
+    if (!needTypes) return;
+    let gone = false;
+    withToken((t) => api.documentTypes(t)).then(
+      (r) => {
+        if (!gone && r) setAskedTypes(r.items);
+      },
+      // Not known, not offered: the page still offers it.
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [needTypes, withToken]);
+  const kind = doc?.type_key ? types?.find((t) => t.key === doc.type_key) : undefined;
+  const renewal =
+    doc === null
+      ? null
+      : doc.renewal_under_way
+        ? 'stop'
+        : renewalOfferedHere(doc, kind, mayChangeIt)
+          ? 'offer'
+          : null;
   const offered = actionsFor(role, memberId, doc, {
     collections: collectionsOffered(caps, role),
     uncollect: props.collection?.mayChange ?? false,
     print: props.print === true,
+    renewal,
   });
 
   // A row that leaves its list takes its ⋯ with it. If focus was there, it
@@ -455,6 +528,20 @@ export function DocActions(props: {
       () => props.onRemoved?.({ id: props.documentId, title: props.title }),
     );
 
+  /** "Stop: renewal not under way", at once, as its page stops it. */
+  const stopRenewal = async (d: DocumentView) => {
+    setError(null);
+    try {
+      const result = await withToken((t) => api.stopRenewal(t, d.id));
+      if (!result) return;
+      setSaved((s) => ({ doc: result, replaces: [...(s?.replaces ?? []), d.etag] }));
+      setNote(`“${props.title}” is not renewing any more. Its reminders are back.`);
+      await props.onChanged();
+    } catch (err) {
+      setError(describeError(err));
+    }
+  };
+
   const choose = (action: DocAction) => {
     setMenu(null);
     const at = `/documents/${props.documentId}`;
@@ -481,6 +568,10 @@ export function DocActions(props: {
       case 'uncollect':
         if (props.collection && !leaving) void uncollect(props.collection);
         return;
+      case 'renewal_stop':
+        if (doc) void stopRenewal(doc);
+        return;
+      case 'renewal':
       case 'share':
       case 'visibility':
       case 'collect':
@@ -630,6 +721,23 @@ export function DocActions(props: {
             if (!saved) return;
             setSaved((s) => ({ doc: saved, replaces: [...(s?.replaces ?? []), doc.etag] }));
             setNote(`“${props.title}” is needed again: its reminders come back as its dates say.`);
+            await props.onChanged();
+          }}
+        />
+      )}
+      {/* Its page's own sheet: "When do you expect the new one?" */}
+      {sheet === 'renewal' && doc && (
+        <RenewalSheet
+          doc={doc}
+          returnFocus={more}
+          onCancel={() => setSheet(null)}
+          onDone={async (result) => {
+            setSheet(null);
+            setSaved((s) => ({ doc: result, replaces: [...(s?.replaces ?? []), doc.etag] }));
+            const by = result.renewal_under_way?.expected_on;
+            setNote(
+              `“${props.title}” is renewing${by ? `, ${expectedByWords(by, localToday(zone))}` : ''}.`,
+            );
             await props.onChanged();
           }}
         />

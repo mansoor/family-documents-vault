@@ -136,5 +136,11 @@ describe('a renewal under way (0.9.0-dev.105)', () => {
     expect(line('document.renewal_ended', { why: 'expires' })).toBe(
       'Sarah ended the renewal of “Sarah’s passport”: its Expires date moved later',
     );
+    expect(line('document.renewal_ended', { why: 'kind' })).toBe(
+      'Sarah ended the renewal of “Sarah’s passport”: it’s no longer a paper that expires',
+    );
+    expect(line('document.renewal_under_way', { expected_on: '2027-03-03', undone: true })).toBe(
+      'Sarah undid a change, so the renewal of “Sarah’s passport” is under way again, expected by 3 Mar 2027',
+    );
   });
 });

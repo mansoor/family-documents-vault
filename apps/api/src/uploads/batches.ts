@@ -2311,7 +2311,7 @@ export class BatchService {
     await this.documents.currentAgain(trx, docId);
     // What its accept changed on the document, put back as an edit puts it.
     if (Object.keys(prior.fields).length > 0) {
-      await this.documents.editWithin(trx, p, docId, prior.fields, meta);
+      await this.documents.editWithin(trx, p, docId, prior.fields, meta, { undoing: true });
     }
     // The reminders it resolved, open again as they were, where nobody has
     // touched them since (one the edit above made again is a new one).

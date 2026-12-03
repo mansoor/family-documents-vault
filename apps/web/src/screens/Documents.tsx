@@ -1440,6 +1440,7 @@ function TableDocuments(props: {
                     <td className="col-more">
                       <RowMore
                         doc={d}
+                        types={known.types}
                         scope={scope}
                         onSay={sayRow}
                         onChanged={rowChanged}
@@ -1547,6 +1548,7 @@ const HEAD_LAYER = 20;
  */
 function RowMore(props: {
   doc: DocumentView;
+  types: DocumentTypeView[];
   scope: TableScope | undefined;
   onSay: (words: string, failed?: boolean) => void;
   onChanged: () => void;
@@ -1580,6 +1582,7 @@ function RowMore(props: {
         onTrashed={props.onTrashed}
         onRemoved={scope ? (removed) => scope.onRemoved([removed], 'row') : undefined}
         say={props.onSay}
+        types={props.types}
         print
       />
     </div>

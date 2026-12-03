@@ -228,13 +228,19 @@ describe.skipIf(!testAdminUrl())('a renewal under way (0.9.0-dev.105)', () => {
     const asked = listedNow[0] as ReminderView;
     const gone = await call(owner, 'DELETE', `/api/v1/reminders/${asked.id}`);
     expect([gone.statusCode, code(gone)]).toEqual([409, 'renewal_question']);
-    // Nothing writes one of its dates' reminders open meanwhile.
-    await expect(
-      admin.query(
+    // Nothing writes one of its dates' reminders open meanwhile: refused
+    // with its own SQLSTATE, which the API answers as a 409.
+    const opened = await admin
+      .query(
         "update reminder set status = 'scheduled', held = false where document_id = $1 and kind = 'derived'",
         [visa.id],
-      ),
-    ).rejects.toThrow(/reminded of its dates by nothing/);
+      )
+      .then(
+        () => null,
+        (err: { code?: string; message?: string }) => err,
+      );
+    expect(opened?.message).toMatch(/reminded of its dates by nothing/);
+    expect(opened?.code).toBe('FDV06');
 
     // Still waiting: a month on from the day it was expected; who marked it,
     // and when, kept; the question moved with it.
@@ -427,6 +433,85 @@ describe.skipIf(!testAdminUrl())('a renewal under way (0.9.0-dev.105)', () => {
     ]);
   });
 
+  it('Done on its question is Still waiting; a reminder done with before it was marked is not snoozed; a kind with nothing to renew ends it', async () => {
+    // Done on the question — an older phone's only answer — asks again a
+    // month on, and the paper stays Renewing.
+    const permit = await made(owner, {
+      type_key: 'visa',
+      title: 'The household’s permit',
+      owner_member_id: owner.member_id,
+      visibility: 'household',
+      expires: day(inDays(-5)),
+      sensitive: false,
+    });
+    expect((await mark(owner, permit.id, { expected_on: inDays(10) })).statusCode).toBe(200);
+    const [asked] = (await reminders(owner, 'all')).filter(
+      (x) => x.document_id === permit.id && x.renewal,
+    );
+    const done = await call(owner, 'POST', `/api/v1/reminders/${asked?.id}/acknowledge`);
+    expect(done.statusCode, done.body).toBe(200);
+    const month = renewalStillWaiting(inDays(10), inDays(0));
+    expect(json<ReminderView>(done)).toMatchObject({ fire_at: month, status: 'scheduled' });
+    const after = await read(owner, permit.id);
+    expect(after.status.value).toBe('renewing');
+    expect(after.renewal_under_way?.expected_on).toBe(month);
+    expect(await question(permit.id)).toEqual([
+      { fire_at: month, note: 'Has the new visa / residence permit arrived?', status: 'scheduled' },
+    ]);
+    expect(await activity(owner)).toContainEqual(
+      expect.stringMatching(
+        /^Owner is still waiting for the renewal of “The household’s permit”, now expected by /,
+      ),
+    );
+    // A teen's Done on a paper not theirs: asked again a month on from
+    // that, the paper's own day left as it was.
+    const theirs = await call(tariq, 'POST', `/api/v1/reminders/${asked?.id}/acknowledge`);
+    expect(theirs.statusCode, theirs.body).toBe(200);
+    const twoMonths = renewalStillWaiting(month, inDays(0));
+    expect(json<ReminderView>(theirs).fire_at).toBe(twoMonths);
+    expect((await read(owner, permit.id)).renewal_under_way?.expected_on).toBe(month);
+
+    // One of its dates' reminders done with before it was marked is not
+    // held (it was not open): snoozed meanwhile, it is refused as a held one is.
+    const licence = await made(owner, {
+      type_key: 'visa',
+      title: 'Owner’s second visa',
+      owner_member_id: owner.member_id,
+      expires: day(inDays(60)),
+      sensitive: false,
+    });
+    const due = (await reminders(owner, 'due')).find((r) => r.document_id === licence.id);
+    const acked = await call(owner, 'POST', `/api/v1/reminders/${due?.id}/acknowledge`);
+    expect(acked.statusCode, acked.body).toBe(200);
+    expect((await mark(owner, licence.id)).statusCode).toBe(200);
+    expect(await held(licence.id)).toEqual([
+      'derived:120:acknowledged',
+      'derived:30:resolved:held',
+      'manual:-:scheduled:renewal',
+    ]);
+    const snooze = await call(owner, 'POST', `/api/v1/reminders/${due?.id}/snooze`, {
+      until: inDays(7),
+    });
+    expect([snooze.statusCode, code(snooze)]).toEqual([409, 'renewal_under_way']);
+    // Done on it again is answered as it is.
+    const again = await call(owner, 'POST', `/api/v1/reminders/${due?.id}/acknowledge`);
+    expect(again.statusCode, again.body).toBe(200);
+
+    // Its kind changed to one with nothing to renew (a Will's date is when
+    // to look it over): it ends, and says why.
+    const moved = await call(owner, 'PATCH', `/api/v1/documents/${licence.id}`, {
+      type_key: 'will',
+    });
+    expect(moved.statusCode, moved.body).toBe(200);
+    expect(json<DocumentView>(moved).renewal_under_way).toBeNull();
+    expect(json<DocumentView>(moved).status.value).not.toBe('renewing');
+    expect(await question(licence.id)).toEqual([]);
+    expect(await held(licence.id)).not.toContainEqual(expect.stringMatching(/:held$/));
+    expect(await activity(owner)).toContain(
+      'Owner ended the renewal of “Owner’s second visa”: it’s no longer a paper that expires',
+    );
+  });
+
   it('a new version’s dates used end it, and their Undo puts it back as it was', async () => {
     const passport = await made(owner, {
       type_key: 'passport',
@@ -472,5 +557,54 @@ describe.skipIf(!testAdminUrl())('a renewal under way (0.9.0-dev.105)', () => {
       ),
     ).toEqual([]);
     expect(before.some((x) => x.endsWith(':renewal'))).toBe(true);
+    // Said as an Undo's, not as a new marking.
+    expect(await activity(owner)).toContainEqual(
+      expect.stringMatching(
+        /^Owner undid a change, so the renewal of a sensitive document is under way again, expected by /,
+      ),
+    );
+  });
+
+  it('dates that leave it under way, undone, leave it as it was: neither ended nor marked again', async () => {
+    const passport = await made(owner, {
+      type_key: 'passport',
+      title: 'Sarah’s old passport',
+      owner_member_id: sarah.member_id,
+      expires: day(inDays(-10)),
+      sensitive: false,
+    });
+    await addVersion(owner, passport.id);
+    const second = await addVersion(owner, passport.id);
+    const marked = await mark(sarah, passport.id, { expected_on: inDays(45) });
+    expect(marked.statusCode, marked.body).toBe(200);
+    const was = json<DocumentView>(marked).renewal_under_way;
+
+    // An earlier Expires date: still the old one, so still under way.
+    const now = await read(owner, passport.id);
+    const used = await call(
+      owner,
+      'POST',
+      `/api/v1/documents/${passport.id}/renewal`,
+      { version_id: second.id, expires: day(inDays(-20)) },
+      now.etag,
+    );
+    expect(used.statusCode, used.body).toBe(200);
+    expect(json<RenewalResult>(used).document.renewal_under_way).toEqual(was);
+
+    // Undone, its Expires date moves later again: not the new one arriving.
+    const undo = await call(owner, 'POST', `/api/v1/documents/${passport.id}/renewal/undo`, {
+      version_id: second.id,
+    });
+    expect(undo.statusCode, undo.body).toBe(200);
+    expect(json<DocumentView>(undo).renewal_under_way).toEqual(was);
+    // Its own activity: marked once, by Sarah — never ended, nor marked again.
+    const own = await call(owner, 'GET', `/api/v1/documents/${passport.id}/activity?limit=100`);
+    expect(own.statusCode, own.body).toBe(200);
+    const about = json<{ items: ActivityLine[] }>(own)
+      .items.map((l) => l.text)
+      .filter((l) => /renewal (of|under way)|under way again/.test(l));
+    expect(about).toEqual([
+      expect.stringMatching(/^Sarah marked “Sarah’s old passport” renewal under way, expected by /),
+    ]);
   });
 });

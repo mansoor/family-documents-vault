@@ -1955,9 +1955,11 @@ export class DocumentService {
     id: string,
     input: Pick<DocumentInput, 'issued' | 'expires' | 'identifier' | 'issued_by'>,
     meta: RequestMeta,
+    /** Its Undo putting dates back: a renewal under way is left as it is (putRenewalBack). */
+    opts: { undoing?: boolean } = {},
   ): Promise<void> {
     this.canWrite(p);
-    await this.edit(trx, p, id, input, undefined, meta);
+    await this.edit(trx, p, id, input, undefined, meta, undefined, opts);
   }
 
   private async edit(
@@ -1969,6 +1971,13 @@ export class DocumentService {
     meta: RequestMeta,
     /** Its place in a cabinet, read already (C3): a folder, none, or left as it is. */
     place?: PlacedFolder | null,
+    /**
+     * An Undo putting back what a new version's dates changed: a renewal
+     * under way is neither ended nor marked again by it — what the Undo
+     * puts back is put back after (putRenewalBack), and only what the dates
+     * ended. No line about it either way.
+     */
+    opts: { undoing?: boolean } = {},
   ): Promise<{ row: DocRow; drawNow: string | null }> {
     let drawNow: string | null = null;
     // The whole edit card saved (0.9.0, 0083): its newest version's details
@@ -2046,12 +2055,29 @@ export class DocumentService {
       // new version's dates used, which come through here.
       if (
         current.renewal_expected_on != null &&
+        opts.undoing !== true &&
         input.expires !== undefined &&
         renewalArrived(current.expires_on, row.expires_on)
       ) {
         row = (await this.endRenewal(trx, p, id, 'expires', meta, {
           details,
         })) as unknown as typeof row;
+      }
+      // And as its kind becomes one with nothing to renew — a bill, a Will,
+      // a note, a kind that does not expire: Renewing would be said of a
+      // paper that no longer expires.
+      if (
+        row.renewal_expected_on != null &&
+        opts.undoing !== true &&
+        row.type_key !== current.type_key
+      ) {
+        const now = row.type_key ? await typeLookup(trx)(row.type_key) : undefined;
+        const expires = dateValueOf(row.expires_on, row.expires_precision);
+        if (!renewalOffered({ type_key: row.type_key, expires }, now ?? null)) {
+          row = (await this.endRenewal(trx, p, id, 'kind', meta, {
+            details,
+          })) as unknown as typeof row;
+        }
       }
       // Reminded again when the date they count back from may have moved:
       // its expiry, its kind, or the detail its kind reminds from, set or
@@ -2311,7 +2337,7 @@ export class DocumentService {
         );
       }
       if (Object.keys(fields).length > 0) {
-        await this.edit(trx, p, current.id, fields, undefined, meta);
+        await this.edit(trx, p, current.id, fields, undefined, meta, undefined, { undoing: true });
       }
       await putDerivedBack(trx, current.id, storedDerived(raw.derived));
       // Its renewal under way as it was, when these dates ended it (0135).
@@ -2722,7 +2748,7 @@ export class DocumentService {
     trx: Db,
     p: Principal,
     id: string,
-    why: 'stopped' | 'expires' | 'no_longer_needed',
+    why: 'stopped' | 'expires' | 'kind' | 'no_longer_needed',
     meta: RequestMeta,
     opts: { details?: Record<string, unknown> | undefined } = {},
   ): Promise<DocRow> {
@@ -2767,7 +2793,8 @@ export class DocumentService {
    * now, with the day it was expected by — or, when that has gone by, the
    * day Still waiting would give — its reminders held again. Not under way
    * then (`expectedOn` null): nothing of its dates is left waiting. Nothing
-   * when it is under way again already.
+   * when it is under way still — the Undo's edit neither ends it nor marks
+   * it again — or again already. Activity says an Undo put it back.
    */
   async putRenewalBack(
     trx: Db,
@@ -2815,7 +2842,8 @@ export class DocumentService {
       action: 'document.renewal_under_way',
       objectType: 'document',
       objectId: id,
-      detail: { expected_on: expected },
+      // Said as an Undo's, not as a new marking.
+      detail: { expected_on: expected, undone: true },
       ip: meta.ip,
     });
   }
