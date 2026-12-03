@@ -760,6 +760,8 @@ export async function refreshStatus(
           sql<boolean>`document.notes_sealed is not null`.as('notes_sealed_present'),
           'document.sealed_details',
           'document.no_longer_needed_at',
+          // Its renewal under way (0135): Renewing, in place of its expiry.
+          'document.renewal_expected_on',
           't.key as type_key',
           't.expiry_driver',
           't.reminder_leads',
@@ -786,6 +788,9 @@ export async function refreshStatus(
             household_owned: d.household_owned,
             expires,
             no_longer_needed: d.no_longer_needed_at !== null,
+            renewal_expected: d.renewal_expected_on
+              ? String(d.renewal_expected_on).slice(0, 10)
+              : null,
             missing: missingFields(
               type && {
                 key: type.key,

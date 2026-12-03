@@ -4470,6 +4470,38 @@ describe.skipIf(!testAdminUrl())('checking a restored vault', { timeout: 60_000 
     expect(await checkRestored(target())).toMatchObject({ households: 1 });
   });
 
+  it('notices the guards of a renewal under way gone: who marks it, its dates reminding of nothing, one question a document (0135)', async () => {
+    for (const [table, trigger] of [
+      ['document', 'document_renewal_rule'],
+      ['reminder', 'reminder_held_while_renewing'],
+    ] as const) {
+      await sql(vault.adminUrl, `alter table public.${table} disable trigger ${trigger}`);
+      try {
+        const refused = await checkRestored(target()).then(
+          () => null,
+          (e: unknown) => (e as Error).message,
+        );
+        expect(refused, trigger).toMatch(/guard the vault relies on is missing/);
+        expect(refused, trigger).not.toMatch(new RegExp(trigger));
+      } finally {
+        await sql(vault.adminUrl, `alter table public.${table} enable trigger ${trigger}`);
+      }
+    }
+    await sql(vault.adminUrl, 'drop index public.reminder_one_renewal');
+    try {
+      await expect(checkRestored(target())).rejects.toThrow(
+        /unique index the vault relies on is missing: one renewal question a document \(reminder_one_renewal\)/,
+      );
+    } finally {
+      await sql(
+        vault.adminUrl,
+        `create unique index reminder_one_renewal on public.reminder (document_id)
+           where renewal and status in ('scheduled', 'due', 'snoozed')`,
+      );
+    }
+    expect(await checkRestored(target())).toMatchObject({ households: 1 });
+  });
+
   it('notices the guard that keeps an older version’s own details plain or sealed, never both, gone (0083)', async () => {
     await sql(
       vault.adminUrl,

@@ -1719,6 +1719,19 @@ export interface Schema {
       Buffer | null
     >;
     replaced_by: ColumnType<string | null, string | null | undefined, string | null>;
+    /**
+     * Renewal under way (0135, 0.9.0-dev.105): the day the new one is
+     * expected, and when and whose sign-in marked it — as themselves, now,
+     * and only whoever may change it. While it is, its status is Renewing
+     * and its reminders made from its dates are held.
+     */
+    renewal_expected_on: DateOnly | null;
+    renewal_marked_at: ColumnType<
+      Date | null,
+      Date | string | null | undefined,
+      Date | string | null
+    >;
+    renewal_marked_by: ColumnType<string | null, string | null | undefined, string | null>;
   };
 
   /**
@@ -2027,6 +2040,16 @@ export interface Schema {
      * year to look the paper over again. At most one open a document.
      */
     review: Generated<boolean>;
+    /**
+     * The question on the day a renewal under way is expected (0135): the
+     * document's own reminder, at most one open a document.
+     */
+    renewal: Generated<boolean>;
+    /**
+     * Made from a date, and waiting while its document's renewal is under
+     * way (0135): resolved, and given back as it was when it is stopped.
+     */
+    held: Generated<boolean>;
     /** The day a repeating reminder is counted from (0101); null, its fire_at. */
     recur_from: ColumnType<string | null, string | null | undefined, string | null>;
     channel: Generated<string[]>;

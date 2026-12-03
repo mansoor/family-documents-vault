@@ -1414,6 +1414,15 @@ const GUARDS = [
     fn: 'document_no_longer_needed_rule',
   },
   { name: 'reminder_not_for_unneeded', table: 'reminder', fn: 'reminder_not_for_unneeded' },
+  // Whoever may change a document marks its renewal under way, as
+  // themselves, now; and nothing reminds of its dates while it is (0135,
+  // 0.9.0-dev.105).
+  { name: 'document_renewal_rule', table: 'document', fn: 'document_renewal_rule' },
+  {
+    name: 'reminder_held_while_renewing',
+    table: 'reminder',
+    fn: 'reminder_held_while_renewing',
+  },
   // An owner sets up text messages as themselves, and never says a test
   // passed; somebody writes a mobile number as themselves, and never
   // confirms it; a code sent keeps what it was (0084, SMS1).
@@ -1665,6 +1674,12 @@ const UNIQUE_INDEXES = [
     name: 'reminder_one_review',
     table: 'reminder',
     what: 'one yearly review a document',
+  },
+  // One question open a document on the day its renewal is expected (0135).
+  {
+    name: 'reminder_one_renewal',
+    table: 'reminder',
+    what: 'one renewal question a document',
   },
 ];
 

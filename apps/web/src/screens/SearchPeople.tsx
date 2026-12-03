@@ -15,6 +15,7 @@ import {
   type Role,
   type SuggestionView,
   documentName,
+  renewalOffered,
 } from '@fdv/shared';
 import {
   Fragment,
@@ -45,6 +46,7 @@ import { describeError, useApp, useLoad } from '../app-context.js';
 import { AddToCollection, collectionsOffered, documentsWord } from '../collections.js';
 import { DocActions, mayChange, useTrashedNote } from '../DocActions.js';
 import { NotNeededButton } from '../no-longer-needed.js';
+import { RenewalAnswers, RenewalUnderWayButton } from '../renewal-under-way.js';
 import { PersonAvatar } from '../person-avatar.js';
 import { storedRole } from '../session.js';
 import {
@@ -920,6 +922,8 @@ export function RemindersScreen() {
   const navigate = useNavigate();
   const trashed = useTrashedNote();
   const [error, setError] = useState<string | null>(null);
+  // What was just marked renewal under way, said once its row has gone.
+  const [said, setSaid] = useState<string | null>(null);
   // Not loaded: said (R5), rather than a heading and nothing under it.
   const {
     data,
@@ -1032,6 +1036,46 @@ export function RemindersScreen() {
       />
     );
   };
+  /**
+   * A renewal under way (0.9.0-dev.105). Beside a reminder that a paper
+   * expires, for whoever may change it: Renewal under way. And the expected
+   * day's question — "Has the new passport arrived?" — answered with Add the
+   * new one, Still waiting or Not needed any more, in place of a snooze and
+   * Done.
+   */
+  const renewal: Renewal = {
+    answers: (r) => {
+      const d = data?.docs.get(r.document_id);
+      const owner = d?.owner_member_id ?? null;
+      return (
+        <RenewalAnswers
+          documentId={r.document_id}
+          title={r.document_title}
+          ownerMemberId={owner}
+          mayChange={mayChange(storedRole(), session.info?.member_id, { owner_member_id: owner })}
+          onDone={reload}
+        />
+      );
+    },
+    offer: (r) => {
+      if (r.kind !== 'derived' || (r.source ?? 'expires') !== 'expires') return null;
+      const d = data?.docs.get(r.document_id);
+      if (!d) return null;
+      if (!mayChange(storedRole(), session.info?.member_id, d)) return null;
+      const type = data?.types.find((t) => t.key === d.type_key);
+      if (!renewalOffered(d, type)) return null;
+      return (
+        <RenewalUnderWayButton
+          documentId={r.document_id}
+          title={r.document_title}
+          onDone={async (words) => {
+            setSaid(words);
+            await reload();
+          }}
+        />
+      );
+    },
+  };
   /** When a reminder coming up is next heard of: "Reminder on 3 Oct". */
   const remindsOn = (r: ReminderView) =>
     `Reminder on ${shortDate(
@@ -1045,6 +1089,11 @@ export function RemindersScreen() {
       <TopBar title="Needs attention" />
       <ErrorNote message={error ?? loadError} />
       {trashed.note}
+      {said && (
+        <p className="attention-said" role="status">
+          {said}
+        </p>
+      )}
       <ScannerNotices items={data?.scans ?? []} onDismissed={reload} />
       {/* From 768 px the calm word is a panel in the tables' frame
           (AttentionTables); on a phone, the line it always was. */}
@@ -1071,6 +1120,7 @@ export function RemindersScreen() {
             remindsOn={remindsOn}
             act={act}
             notNeeded={notNeeded}
+            renewal={renewal}
             onChanged={reload}
             onTrashed={trashed.onTrashed}
             others={scans}
@@ -1083,6 +1133,7 @@ export function RemindersScreen() {
           remindsOn={remindsOn}
           act={act}
           notNeeded={notNeeded}
+          renewal={renewal}
           onOpen={(id) => void navigate(`/documents/${id}`)}
           onChanged={reload}
           onTrashed={trashed.onTrashed}
@@ -1101,6 +1152,13 @@ export function RemindersScreen() {
 
 type Snoozes = (r: ReminderView) => Array<{ label: string; until: string }>;
 type Act = (fn: (t: string) => Promise<unknown>) => Promise<boolean>;
+/** A renewal under way's controls beside a reminder (0.9.0-dev.105). */
+interface Renewal {
+  /** The expected day's question's three answers. */
+  answers: (r: ReminderView) => ReactNode;
+  /** Renewal under way, beside a reminder that its paper expires; or nothing. */
+  offer: (r: ReminderView) => ReactNode;
+}
 
 /** Needs attention on a phone: the list, as it was. */
 function AttentionList(props: {
@@ -1115,6 +1173,7 @@ function AttentionList(props: {
   act: Act;
   /** "Not needed any more" for this reminder's document (0.9.0), or nothing. */
   notNeeded: (r: ReminderView) => ReactNode;
+  renewal: Renewal;
   onOpen: (documentId: string) => void;
   onChanged: () => Promise<unknown>;
   onTrashed: (title: string) => void;
@@ -1133,22 +1192,29 @@ function AttentionList(props: {
               {r.note && <span className="muted">{r.note}</span>}
             </button>
             <div className="row">
-              {snoozes(r).map((s) => (
-                <Button
-                  key={s.label}
-                  kind="quiet"
-                  onClick={() => void act((t) => api.snoozeReminder(t, r.id, s.until))}
-                >
-                  {s.label}
-                </Button>
-              ))}
-              <Button
-                kind="quiet"
-                onClick={() => void act((t) => api.acknowledgeReminder(t, r.id))}
-              >
-                Done
-              </Button>
-              {props.notNeeded(r)}
+              {r.renewal ? (
+                props.renewal.answers(r)
+              ) : (
+                <>
+                  {snoozes(r).map((s) => (
+                    <Button
+                      key={s.label}
+                      kind="quiet"
+                      onClick={() => void act((t) => api.snoozeReminder(t, r.id, s.until))}
+                    >
+                      {s.label}
+                    </Button>
+                  ))}
+                  <Button
+                    kind="quiet"
+                    onClick={() => void act((t) => api.acknowledgeReminder(t, r.id))}
+                  >
+                    Done
+                  </Button>
+                  {props.renewal.offer(r)}
+                  {props.notNeeded(r)}
+                </>
+              )}
             </div>
           </li>
         ))}
@@ -1212,6 +1278,7 @@ function AttentionTables(props: {
   act: Act;
   /** "Not needed any more" for this reminder's document (0.9.0), or nothing. */
   notNeeded: (r: ReminderView) => ReactNode;
+  renewal: Renewal;
   onChanged: () => Promise<unknown>;
   onTrashed: (title: string) => void;
   /** Something else above needs attention (a scanned file, S3): never "Everything is fine". */
@@ -1283,24 +1350,33 @@ function AttentionTables(props: {
                     <td className="nowrap">{status(d)}</td>
                     <td>
                       <div className="att-actions" role="group" aria-label={`For “${title}”`}>
-                        {snoozes(r).map((s) => (
-                          <button
-                            key={s.label}
-                            type="button"
-                            className="btn btn-quiet btn-small"
-                            onClick={() => void act((t) => api.snoozeReminder(t, r.id, s.until))}
-                          >
-                            {s.label}
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          className="btn btn-quiet btn-small"
-                          onClick={() => void act((t) => api.acknowledgeReminder(t, r.id))}
-                        >
-                          Done
-                        </button>
-                        {props.notNeeded(r)}
+                        {r.renewal ? (
+                          props.renewal.answers(r)
+                        ) : (
+                          <>
+                            {snoozes(r).map((s) => (
+                              <button
+                                key={s.label}
+                                type="button"
+                                className="btn btn-quiet btn-small"
+                                onClick={() =>
+                                  void act((t) => api.snoozeReminder(t, r.id, s.until))
+                                }
+                              >
+                                {s.label}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              className="btn btn-quiet btn-small"
+                              onClick={() => void act((t) => api.acknowledgeReminder(t, r.id))}
+                            >
+                              Done
+                            </button>
+                            {props.renewal.offer(r)}
+                            {props.notNeeded(r)}
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

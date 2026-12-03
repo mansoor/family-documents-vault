@@ -172,6 +172,7 @@ export async function regenerateDerived(
       'document.extra',
       'document.sealed_details',
       'document.no_longer_needed_at',
+      'document.renewal_expected_on',
     ])
     .where('document.id', '=', documentId)
     .forUpdate()
@@ -179,7 +180,9 @@ export async function regenerateDerived(
   // No longer needed (0082): reminded of nothing, and nothing taken away —
   // what it had was resolved as it was marked, and is made again from its
   // date as it is now when it is marked needed again (markedNeededAgain).
-  if (doc?.no_longer_needed_at) return;
+  // So too while its renewal is under way (0135): what it had is held, and
+  // made again from its date as it is then when it ends (releaseHeld).
+  if (doc?.no_longer_needed_at || doc?.renewal_expected_on) return;
   const type =
     doc?.type_key && !doc.deleted_at
       ? await trx
@@ -379,6 +382,9 @@ export async function remindAgain(
     })
     .where('document_id', '=', documentId)
     .where('status', '=', 'resolved')
+    // A renewal's question is answered once and for all: never asked again
+    // by being needed again (0135).
+    .where('renewal', '=', false)
     .where(sql<boolean>`acknowledged_at = ${markedAt}::timestamptz`)
     .returning(['id', 'kind'])
     .execute();
@@ -389,7 +395,98 @@ export async function remindAgain(
   // And at most one of them due, as for a document filed today: the one
   // nearest its date. Any other reopened due is done with again, by the one
   // nearer it — resolved, never deleted, so its ledger stays.
-  const mine = new Set(reopened.filter((r) => r.kind === 'derived').map((r) => r.id));
+  await oneDue(
+    trx,
+    documentId,
+    new Set(reopened.filter((r) => r.kind === 'derived').map((r) => r.id)),
+  );
+}
+
+// ------------------------------------------------- renewal under way (0135)
+
+/**
+ * A document's renewal marked under way (0135, 0.9.0-dev.105): its
+ * reminders made from its dates that are open — scheduled, due or snoozed —
+ * held: resolved, and said to be held, each keeping its day and its snooze,
+ * so nothing lists or sends them and they come back as they were
+ * (releaseHeld). Its own reminders, set by hand, are left be. In the
+ * caller's transaction, once the document says it is under way. How many.
+ */
+export async function holdReminders(trx: Db, documentId: string): Promise<number> {
+  // Held first, as Done holds one: a digest being sent holds what it reads
+  // (FOR KEY SHARE) until its ledger is written; this waits for it, or it
+  // waits for this and reads them held (silenceReminders, the review's L3).
+  const open = await trx
+    .selectFrom('reminder')
+    .select('id')
+    .where('document_id', '=', documentId)
+    .where('kind', '=', 'derived')
+    .where('status', 'in', ['scheduled', 'due', 'snoozed'])
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  if (open.length === 0) return 0;
+  const r = await trx
+    .updateTable('reminder')
+    .set({ status: 'resolved', held: true })
+    .where(
+      'id',
+      'in',
+      open.map((o) => o.id),
+    )
+    .where('status', 'in', ['scheduled', 'due', 'snoozed'])
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows);
+}
+
+/**
+ * Its renewal no longer under way (0135): what was held comes back as the
+ * document's date warrants now — the same reminders, open again as their own
+ * days say (due, snoozed till a day still ahead, or waiting), so a snooze and
+ * what was already sent are kept; its kind's checked against its date as it
+ * is now (regenerateDerived) — one about a date it no longer holds goes, one
+ * missing is made — and of them at most one due, the nearest, as for a
+ * document filed today. Called once the document says it is no longer under
+ * way, in the same transaction.
+ */
+export async function releaseHeld(
+  trx: Db,
+  householdId: string,
+  documentId: string,
+  opts: RegenerateOptions = {},
+): Promise<void> {
+  const hh = await trx
+    .selectFrom('household')
+    .select('timezone')
+    .where('id', '=', householdId)
+    .executeTakeFirstOrThrow();
+  const today = localToday(householdZone(hh.timezone));
+  const reopened = await trx
+    .updateTable('reminder')
+    .set({
+      held: false,
+      status: sql<'due' | 'snoozed' | 'scheduled'>`case
+        when snoozed_until > ${today}::date then 'snoozed'
+        when fire_at <= ${today}::date then 'due'
+        else 'scheduled' end`,
+      snoozed_until: sql<string | null>`case
+        when snoozed_until > ${today}::date then snoozed_until end`,
+    })
+    .where('document_id', '=', documentId)
+    .where('held', '=', true)
+    .returning('id')
+    .execute();
+  await regenerateDerived(trx, householdId, documentId, opts);
+  await oneDue(trx, documentId, new Set(reopened.map((r) => r.id)));
+}
+
+/**
+ * Of a document's reminders made from its dates that are due, the nearest
+ * alone stays so, as for a document filed today: any other of `mine` (those
+ * just opened again) is done with, by the one nearer it — resolved, never
+ * deleted, so its ledger stays.
+ */
+async function oneDue(trx: Db, documentId: string, mine: ReadonlySet<string>): Promise<void> {
   const due = await trx
     .selectFrom('reminder')
     .select(['id', 'lead_days'])

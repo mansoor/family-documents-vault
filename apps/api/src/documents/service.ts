@@ -62,7 +62,9 @@ import {
 import {
   appendAudit,
   appendAuditMany,
+  holdReminders,
   householdToday,
+  releaseHeld,
   remindAgain,
   silenceReminders,
   typeEtag,
@@ -85,6 +87,11 @@ import {
   OFFLINE_SET_MAX,
   periodic,
   remindingDateOptional,
+  renewalExpectedDefault,
+  renewalExpectedProblem,
+  renewalOffered,
+  renewalQuestion,
+  renewalStillWaiting,
   teenOwnStart,
   yearlyReviewOffered,
   type DateValue,
@@ -96,6 +103,7 @@ import {
   type DividerAsk,
   type DocumentView,
   type NoLongerNeededView,
+  type RenewalUnderWayView,
   type OfflineItem,
   type OfflineNote,
   type RequiredRules,
@@ -149,6 +157,7 @@ import {
   storedDerived,
   storedFields,
   storedLine,
+  storedRenewal,
   type PriorFields,
 } from './renewal.js';
 import { signSealedToken } from './sealed-token.js';
@@ -433,6 +442,13 @@ export type DocRow = {
   no_longer_needed_reason: string | null;
   no_longer_needed_reason_sealed: Buffer | null;
   replaced_by: string | null;
+  /**
+   * Renewal under way (0135, 0.9.0-dev.105): the day the new one is
+   * expected, and when and whose sign-in marked it.
+   */
+  renewal_expected_on: string | null;
+  renewal_marked_at: Date | null;
+  renewal_marked_by: string | null;
 };
 
 /**
@@ -560,6 +576,8 @@ export function statusOf(
     expires: DateValue | null;
     /** Marked no longer needed (0082): said so, whatever its expiry. Every caller says. */
     no_longer_needed_at: Date | string | null;
+    /** Its renewal under way (0135): Renewing, in place of its expiry. Every caller says. */
+    renewal_expected_on: string | null;
   },
   sealed: SealedPresence | null | undefined,
   /**
@@ -585,6 +603,8 @@ export function statusOf(
       household_owned: plain.household_owned === true,
       expires: doc.expires,
       no_longer_needed: plain.no_longer_needed_at != null,
+      renewal_expected:
+        plain.renewal_expected_on == null ? null : String(plain.renewal_expected_on).slice(0, 10),
       missing: missingFields(
         type
           ? {
@@ -628,6 +648,7 @@ export function rowStatus(
     | 'notes_sealed'
     | 'sealed_details'
     | 'no_longer_needed_at'
+    | 'renewal_expected_on'
   >,
   location: boolean,
   /** The household's today (householdToday). */
@@ -1340,6 +1361,9 @@ export class DocumentService {
       // A restore from before its removal brought the record back, not the file.
       file_removed: versions[0]?.file_removed_at != null,
       no_longer_needed: this.noLongerNeededView(p, row, named, replacing, opened),
+      // Its renewal under way (0135): when the new one is expected, and who
+      // said so, on the activity log's terms.
+      renewal_under_way: renewalView(row, named),
       // Seen only as its person's caregiver (0.9.0, H1b): read-only.
       ...(byGrant(p, row) ? { caregiver: true as const } : {}),
       etag: etagOf(row.id, row.updated_at),
@@ -1446,14 +1470,22 @@ export class DocumentService {
   private async noteEditors(
     trx: Db,
     p: Principal,
-    rows: Array<Pick<DocRow, 'notes_updated_by'> & Partial<Pick<DocRow, 'no_longer_needed_by'>>>,
+    rows: Array<
+      Pick<DocRow, 'notes_updated_by'> &
+        Partial<Pick<DocRow, 'no_longer_needed_by' | 'renewal_marked_by'>>
+    >,
   ): Promise<Map<string, string>> {
     const named = new Map<string, string>();
-    // And who marked them no longer needed (0082), on the same terms.
+    // And who marked them no longer needed (0082), or their renewal under
+    // way (0135), on the same terms.
     const ids = [
       ...new Set(
         rows
-          .flatMap((r) => [r.notes_updated_by, r.no_longer_needed_by ?? null])
+          .flatMap((r) => [
+            r.notes_updated_by,
+            r.no_longer_needed_by ?? null,
+            r.renewal_marked_by ?? null,
+          ])
           .filter((id): id is string => id !== null),
       ),
     ];
@@ -1997,7 +2029,7 @@ export class DocumentService {
           }),
         );
       }
-      const row = await trx
+      let row = await trx
         .updateTable('document')
         .set({
           ...(values as Record<string, never>),
@@ -2009,6 +2041,18 @@ export class DocumentService {
         .executeTakeFirstOrThrow()
         // A place the database refuses is said in words (C3).
         .catch(placeRefused);
+      // Its renewal under way ends as its Expires date moves later, or is
+      // taken away (0135): the new one is here — said by an edit, or by a
+      // new version's dates used, which come through here.
+      if (
+        current.renewal_expected_on != null &&
+        input.expires !== undefined &&
+        renewalArrived(current.expires_on, row.expires_on)
+      ) {
+        row = (await this.endRenewal(trx, p, id, 'expires', meta, {
+          details,
+        })) as unknown as typeof row;
+      }
       // Reminded again when the date they count back from may have moved:
       // its expiry, its kind, or the detail its kind reminds from, set or
       // taken away (0.5.15). Any other detail leaves them as they are.
@@ -2166,6 +2210,9 @@ export class DocumentService {
         );
       }
       const derived = await derivedAsTheyAre(trx, current.id);
+      // Its renewal under way, for an Undo: these dates may end it (0135).
+      const renewal =
+        current.renewal_expected_on == null ? null : isoDate(current.renewal_expected_on);
       const sent: PriorFields = {};
       for (const k of RENEWAL_FIELDS) {
         if (input[k] !== undefined) Object.assign(sent, { [k]: input[k] });
@@ -2193,6 +2240,7 @@ export class DocumentService {
             line,
             by: p.accountId,
             unconfirmed: newest.details_unconfirmed,
+            renewal,
           }),
           // On the database's clock, as a batch's Undo (0064).
           renewal_undo_until: sql<Date>`now() + make_interval(mins => ${RENEWAL_UNDO_MINUTES})`,
@@ -2266,6 +2314,8 @@ export class DocumentService {
         await this.edit(trx, p, current.id, fields, undefined, meta);
       }
       await putDerivedBack(trx, current.id, storedDerived(raw.derived));
+      // Its renewal under way as it was, when these dates ended it (0135).
+      await this.putRenewalBack(trx, p, current.id, storedRenewal(raw.renewal), meta);
       await trx
         .updateTable('document_version')
         .set({
@@ -2439,6 +2489,14 @@ export class DocumentService {
                   : null,
               }
             : { no_longer_needed_reason: reason, no_longer_needed_reason_sealed: null };
+      // Its renewal under way ends with it (0135): what it held comes back,
+      // and is silenced with the rest as it is marked, below.
+      if (current.renewal_expected_on != null) {
+        const opened = await this.opened(trx, p, current);
+        await this.endRenewal(trx, p, current.id, 'no_longer_needed', meta, {
+          details: opened?.extra,
+        });
+      }
       const already = current.no_longer_needed_at !== null;
       const row = (await trx
         .updateTable('document')
@@ -2519,6 +2577,246 @@ export class DocumentService {
         ip: meta.ip,
       });
       return this.view(trx, p, row, typeLookup(trx), opened);
+    });
+  }
+
+  /**
+   * POST /documents/{id}/renewal-under-way (0135, 0.9.0-dev.105): the new
+   * one applied for, and expected by `expected_on` — a day after today and
+   * within two years, three months from today when left out — or, asked
+   * with `still_waiting`, a month on from the day it was expected (or from
+   * today, once that has gone by). By whoever may change it (a teen only
+   * their own), on a paper that expires: an Expires date, a kind that has
+   * one, out of the Trash and not no longer needed.
+   *
+   * Marked, its reminders made from its dates are held (holdReminders) and
+   * none is made while it stays so; one reminder asks on the expected day
+   * whether the new one has arrived. Asked again, only the day moves — and
+   * the question with it; when and by whom it was marked stay as they were.
+   */
+  async markRenewalUnderWay(
+    p: Principal,
+    id: string,
+    input: { expected_on?: string | undefined; still_waiting?: boolean | undefined },
+    meta: RequestMeta,
+  ): Promise<DocumentView> {
+    this.canWrite(p);
+    if (input.expected_on !== undefined && input.still_waiting === true) {
+      throw new ApiError(422, 'validation_failed', 'Send a day, or Still waiting, not both.', {
+        detail: 'still_waiting',
+      });
+    }
+    return withPrincipal(this.db, p, async (trx) => {
+      const current = await this.fetch(trx, p, id, false, true);
+      this.mustOwnIfTeen(p, current);
+      if (current.no_longer_needed_at) {
+        throw new ApiError(
+          409,
+          'no_longer_needed',
+          'This document is no longer needed. Mark it needed again first.',
+        );
+      }
+      const type = current.type_key ? await typeLookup(trx)(current.type_key) : undefined;
+      const expires = dateValueOf(current.expires_on, current.expires_precision);
+      if (!renewalOffered({ type_key: current.type_key, expires }, type ?? null)) {
+        throw new ApiError(
+          422,
+          'validation_failed',
+          'Only a paper with an Expires date can have its renewal under way.',
+          { detail: 'expires' },
+        );
+      }
+      const today = await householdToday(trx);
+      const already =
+        current.renewal_expected_on == null
+          ? null
+          : String(current.renewal_expected_on).slice(0, 10);
+      if (input.still_waiting === true && already === null) {
+        throw new ApiError(
+          409,
+          'renewal_not_under_way',
+          'This paper’s renewal is not under way. Mark it first.',
+        );
+      }
+      const expected =
+        input.still_waiting === true && already !== null
+          ? renewalStillWaiting(already, today)
+          : (input.expected_on ?? renewalExpectedDefault(today));
+      const problem = renewalExpectedProblem(expected, today);
+      if (problem) {
+        throw new ApiError(422, 'validation_failed', problem, { detail: 'expected_on' });
+      }
+      if (already === expected) {
+        return this.view(trx, p, current, typeLookup(trx), await this.opened(trx, p, current));
+      }
+      const row = (await trx
+        .updateTable('document')
+        .set({
+          renewal_expected_on: expected,
+          // As themselves, now (the database holds them to it); a new day
+          // alone keeps who marked it, and when.
+          ...(already === null
+            ? { renewal_marked_at: sql<Date>`now()`, renewal_marked_by: p.accountId }
+            : {}),
+          updated_at: new Date(),
+          updated_by: p.accountId,
+        })
+        .where('id', '=', current.id)
+        .returningAll()
+        .executeTakeFirstOrThrow()) as DocRow;
+      if (already === null) await holdReminders(trx, current.id);
+      await askOnExpectedDay(trx, p, current.id, expected, today, type?.label ?? null);
+      await appendAudit(trx, {
+        householdId: p.householdId,
+        actorAccountId: p.accountId,
+        ...(already === null
+          ? { action: 'document.renewal_under_way', detail: { expected_on: expected } }
+          : {
+              action: 'document.renewal_expected_changed',
+              detail: {
+                expected_on: expected,
+                ...(input.still_waiting === true ? { still_waiting: true } : {}),
+              },
+            }),
+        objectType: 'document',
+        objectId: current.id,
+        ip: meta.ip,
+      });
+      return this.view(trx, p, row, typeLookup(trx), await this.opened(trx, p, row));
+    });
+  }
+
+  /**
+   * DELETE /documents/{id}/renewal-under-way (0135): "Stop: renewal not
+   * under way", by whoever may change it. Its held reminders come back as
+   * they were, as its date warrants now (releaseHeld), and the expected
+   * day's question is done with. One not under way is answered as it is.
+   */
+  async stopRenewal(p: Principal, id: string, meta: RequestMeta): Promise<DocumentView> {
+    this.canWrite(p);
+    return withPrincipal(this.db, p, async (trx) => {
+      const current = await this.fetch(trx, p, id, false, true);
+      this.mustOwnIfTeen(p, current);
+      if (current.renewal_expected_on == null) {
+        return this.view(trx, p, current, typeLookup(trx), await this.opened(trx, p, current));
+      }
+      // An Only me document's date may be one of its sealed details: opened
+      // here, in its owner's own request (0.5.15, A62).
+      const opened = await this.opened(trx, p, current);
+      const row = await this.endRenewal(trx, p, current.id, 'stopped', meta, {
+        details: opened?.extra,
+      });
+      return this.view(trx, p, row, typeLookup(trx), opened);
+    });
+  }
+
+  /**
+   * A renewal under way ended, in the caller's transaction (0135): by hand
+   * (`stopped`), by its Expires date moved later or taken away (`expires`),
+   * or as it is marked no longer needed (`no_longer_needed`). The document
+   * says so first; then its question is done with and its held reminders
+   * come back (releaseHeld), and the activity log says it ended. The row as
+   * it is now.
+   */
+  private async endRenewal(
+    trx: Db,
+    p: Principal,
+    id: string,
+    why: 'stopped' | 'expires' | 'no_longer_needed',
+    meta: RequestMeta,
+    opts: { details?: Record<string, unknown> | undefined } = {},
+  ): Promise<DocRow> {
+    const row = (await trx
+      .updateTable('document')
+      .set({
+        renewal_expected_on: null,
+        renewal_marked_at: null,
+        renewal_marked_by: null,
+        updated_at: new Date(),
+        updated_by: p.accountId,
+      })
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirstOrThrow()) as DocRow;
+    await trx
+      .updateTable('reminder')
+      .set({ status: 'resolved', acknowledged_by: p.accountId, acknowledged_at: new Date() })
+      .where('document_id', '=', id)
+      .where('renewal', '=', true)
+      .where('status', 'in', ['scheduled', 'due', 'snoozed'])
+      .execute();
+    // Marked no longer needed next: what comes back is silenced with the
+    // rest as it is marked (markNoLongerNeeded).
+    await releaseHeld(trx, p.householdId, id, opts);
+    await appendAudit(trx, {
+      householdId: p.householdId,
+      actorAccountId: p.accountId,
+      action: 'document.renewal_ended',
+      objectType: 'document',
+      objectId: id,
+      detail: { why },
+      ip: meta.ip,
+    });
+    return row;
+  }
+
+  /**
+   * A renewal under way put back as an Undo found it (0135): a new
+   * version's details used, and taken back, while its renewal was under way
+   * (applyRenewal, a batch's new version). Marked again as the one undoing,
+   * now, with the day it was expected by — or, when that has gone by, the
+   * day Still waiting would give — its reminders held again. Not under way
+   * then (`expectedOn` null): nothing of its dates is left waiting. Nothing
+   * when it is under way again already.
+   */
+  async putRenewalBack(
+    trx: Db,
+    p: Principal,
+    id: string,
+    expectedOn: string | null,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const now = await this.fetch(trx, p, id, false, true);
+    if (now.renewal_expected_on != null) return;
+    // An Only me document's date may be one of its sealed details (A62).
+    const opts = { details: (await this.opened(trx, p, now))?.extra };
+    const type = now.type_key ? await typeLookup(trx)(now.type_key) : undefined;
+    const offered = renewalOffered(
+      { type_key: now.type_key, expires: dateValueOf(now.expires_on, now.expires_precision) },
+      type ?? null,
+    );
+    if (expectedOn === null || now.no_longer_needed_at || !offered) {
+      const held = await trx
+        .selectFrom('reminder')
+        .select('id')
+        .where('document_id', '=', id)
+        .where('held', '=', true)
+        .limit(1)
+        .executeTakeFirst();
+      if (held) await releaseHeld(trx, p.householdId, id, opts);
+      return;
+    }
+    const today = await householdToday(trx);
+    const expected = expectedOn > today ? expectedOn : renewalStillWaiting(expectedOn, today);
+    await trx
+      .updateTable('document')
+      .set({
+        renewal_expected_on: expected,
+        renewal_marked_at: sql<Date>`now()`,
+        renewal_marked_by: p.accountId,
+      })
+      .where('id', '=', id)
+      .execute();
+    await holdReminders(trx, id);
+    await askOnExpectedDay(trx, p, id, expected, today, type?.label ?? null);
+    await appendAudit(trx, {
+      householdId: p.householdId,
+      actorAccountId: p.accountId,
+      action: 'document.renewal_under_way',
+      objectType: 'document',
+      objectId: id,
+      detail: { expected_on: expected },
+      ip: meta.ip,
     });
   }
 
@@ -4056,6 +4354,7 @@ export class DocumentService {
         notes_sealed_present: boolean;
         sealed_details: string[];
         no_longer_needed_at: Date | null;
+        renewal_expected_on: string | null;
         words_shown: boolean;
         words_asked: boolean;
         details_text: string;
@@ -4105,7 +4404,7 @@ export class DocumentService {
                d.expires_on, d.expires_precision, d.issued_by, d.issued_on, d.issued_precision,
                d.identifier, d.physical_location, d.original_place, d.tags, d.notes, d.extra,
                d.notes_sealed is not null as notes_sealed_present, d.sealed_details,
-               d.no_longer_needed_at,
+               d.no_longer_needed_at, d.renewal_expected_on,
                d.visibility in ('household', 'adults') as words_shown,
                -- A note whose words are behind "Confirm it's you" (0.9.0-dev.87).
                (d.type_key is not distinct from ${NOTE_KIND}
@@ -5119,6 +5418,70 @@ export async function dropDeletedType(trx: Db, key: string): Promise<void> {
   forgetTypes(trx);
 }
 
+/**
+ * The expected day's question (0135): "Has the new passport arrived?" — the
+ * document's own reminder, one open at most, moved to the day when there is
+ * one already (Still waiting), made otherwise. Due at once on a day already
+ * here; otherwise waiting for it, as any reminder.
+ */
+async function askOnExpectedDay(
+  trx: Db,
+  p: Principal,
+  documentId: string,
+  expected: string,
+  today: string,
+  kindLabel: string | null,
+): Promise<void> {
+  const status = expected <= today ? 'due' : 'scheduled';
+  const note = renewalQuestion(kindLabel);
+  const open = await trx
+    .selectFrom('reminder')
+    .select('id')
+    .where('document_id', '=', documentId)
+    .where('renewal', '=', true)
+    .where('status', 'in', ['scheduled', 'due', 'snoozed'])
+    .forUpdate()
+    .executeTakeFirst();
+  if (open) {
+    await trx
+      .updateTable('reminder')
+      .set({ fire_at: expected, status, snoozed_until: null, note })
+      .where('id', '=', open.id)
+      .execute();
+    return;
+  }
+  await trx
+    .insertInto('reminder')
+    .values({
+      household_id: p.householdId,
+      document_id: documentId,
+      kind: 'manual',
+      renewal: true,
+      fire_at: expected,
+      note,
+      status,
+      created_by: p.accountId,
+    })
+    .execute();
+}
+
+/**
+ * A document's renewal under way, as every reader is told it (0135): the day
+ * the new one is expected, when it was marked, and who marked it on the
+ * activity log's terms (`named`). Null while none is.
+ */
+function renewalView(
+  row: Pick<DocRow, 'renewal_expected_on' | 'renewal_marked_at' | 'renewal_marked_by'>,
+  named: Map<string, string>,
+): RenewalUnderWayView | null {
+  if (row.renewal_expected_on == null || row.renewal_marked_at == null) return null;
+  return {
+    expected_on: String(row.renewal_expected_on).slice(0, 10),
+    at: new Date(row.renewal_marked_at).toISOString(),
+    by_name: row.renewal_marked_by ? (named.get(row.renewal_marked_by) ?? null) : null,
+  };
+}
+
 function extraOf(v: unknown): Record<string, unknown> {
   const parsed: unknown = typeof v === 'string' ? JSON.parse(v) : v;
   return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -5197,6 +5560,17 @@ function versionView(v: {
 }
 
 /** A date as a version's columns keep it. */
+/**
+ * Whether an edit to Expires says the renewed paper has come (0135): moved
+ * to a later day, or taken away. An earlier day, or the same, leaves its
+ * renewal under way.
+ */
+function renewalArrived(before: string | null, after: string | null): boolean {
+  if (after == null) return true;
+  if (before == null) return true;
+  return String(after).slice(0, 10) > String(before).slice(0, 10);
+}
+
 function dateValueOf(on: string | null, precision: string | null): DateValue | null {
   return on
     ? { date: isoDate(on) as string, precision: (precision ?? 'day') as DateValue['precision'] }

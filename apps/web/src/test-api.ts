@@ -1,4 +1,5 @@
 import {
+  addMonths,
   apartPair,
   issuerGroupsOf,
   issuerRoot,
@@ -464,6 +465,8 @@ export interface FakeState {
   unneededCalls?: Array<{ method: string; id: string; body: unknown }>;
   /** Refuse them so, to see what the dialog says. */
   unneededRefusal?: { status: number; code: string; message: string };
+  /** Each POST and DELETE of /documents/{id}/renewal-under-way (0.9.0-dev.105), as sent. */
+  underWayCalls?: Array<{ method: string; id: string; body: unknown }>;
   setupRequired: boolean;
   displayName: string;
   members: Array<Record<string, unknown>>;
@@ -1851,6 +1854,8 @@ export function installFakeApi(state: FakeState) {
           recent_tags: true,
           // Recovery codes and security questions (0.9.0-dev.104): said when a test gives them.
           ...(state.recovery ? { recovery_codes: true, security_questions: true } : {}),
+          // A paper's renewal under way (0.9.0-dev.105).
+          renewal_under_way: true,
           // Who opened a link; health records kept as they are (0.9.0, H5).
           ...(state.linkOpenings ? { share_opens: true, record_formats: true } : {}),
           // Caregivers and turning 18 (0.9.0, H1b): said when a test asks.
@@ -7404,6 +7409,54 @@ export function installFakeApi(state: FakeState) {
           items: [],
         },
       );
+    }
+    // A renewal under way (0.9.0-dev.105): marked with its day (three months
+    // on when none is sent, a month later for Still waiting), and stopped —
+    // its status as it was. Its reminders the vault's to hold.
+    const underWayMatch = /^\/api\/v1\/documents\/([^/]+)\/renewal-under-way$/.exec(path);
+    if (underWayMatch && (method === 'POST' || method === 'DELETE')) {
+      (state.underWayCalls ??= []).push({ method, id: underWayMatch[1] as string, body });
+      if (storedRole() === 'viewer') {
+        return refuse(
+          403,
+          'forbidden',
+          'Viewers can open and download documents, but not change them.',
+        );
+      }
+      const doc = state.documents.find((d) => d.id === underWayMatch[1] && !d.deleted_at);
+      if (!doc) return refuse(404, 'not_found', 'That document is not in the vault.');
+      const was = doc.renewal_under_way as { expected_on: string; at: string } | null | undefined;
+      if (method === 'DELETE') {
+        const before = (doc as { status_before_renewing?: unknown }).status_before_renewing;
+        Object.assign(doc, {
+          renewal_under_way: null,
+          status: was ? (before ?? { value: 'expired', label: 'Expired' }) : doc.status,
+          etag: `"${String(doc.id)}-stopped"`,
+        });
+        return json(doc);
+      }
+      const sent = body as { expected_on?: string; still_waiting?: boolean };
+      if (sent.still_waiting && !was) {
+        return refuse(409, 'renewal_not_under_way', 'This paper’s renewal is not under way.');
+      }
+      const expected = sent.still_waiting
+        ? addMonths(was?.expected_on ?? '2027-03-02', 1)
+        : (sent.expected_on ?? '2027-03-02');
+      Object.assign(doc, {
+        status_before_renewing:
+          (doc as { status_before_renewing?: unknown }).status_before_renewing ?? doc.status,
+        status: { value: 'renewing', label: 'Renewing' },
+        renewal_under_way: {
+          expected_on: expected,
+          at: was?.at ?? '2026-12-02T10:00:00Z',
+          by_name: 'Mansoor Seikh',
+        },
+        etag: `"${String(doc.id)}-renewing-${expected}"`,
+      });
+      for (const r of state.reminders ?? []) {
+        if (r.document_id === doc.id && r.kind === 'derived') r.status = 'resolved';
+      }
+      return json(doc);
     }
     // No longer needed, and needed again (0.9.0), as the vault keeps it: for
     // whoever may change it, its reminders resolved, a replacement one the

@@ -68,6 +68,8 @@ type Row = {
   note: string | null;
   recurrence: string | null;
   review: boolean;
+  /** The question on the day a renewal under way is expected (0135). */
+  renewal: boolean;
   recur_from?: string | null;
   status: ReminderView['status'];
   snoozed_until: string | null;
@@ -111,7 +113,9 @@ export class ReminderService {
 
   /**
    * REM-08: a renewed document resolves its open reminders — but its
-   * yearly review (H3), which is about the paper, not this copy of it.
+   * yearly review (H3), which is about the paper, not this copy of it; and
+   * the question on the day a renewal under way is expected (0135), which a
+   * new copy alone does not answer: its dates used, moving Expires later, do.
    */
   async resolveOpen(
     trx: Db,
@@ -125,6 +129,7 @@ export class ReminderService {
       .where('document_id', '=', documentId)
       .where('status', 'in', ['scheduled', 'due', 'snoozed'])
       .where('review', '=', false)
+      .where('renewal', '=', false)
       .executeTakeFirst();
     void householdId;
     return Number(r.numUpdatedRows);
@@ -155,6 +160,7 @@ export class ReminderService {
           'reminder.note',
           'reminder.recurrence',
           'reminder.review',
+          'reminder.renewal',
           'reminder.status',
           'reminder.snoozed_until',
           'document.title',
@@ -363,7 +369,7 @@ export class ReminderService {
       // else's private document is not there, not "not yours".
       const mine = await trx
         .selectFrom('reminder')
-        .select(['id', 'review', 'created_by'])
+        .select(['id', 'review', 'renewal', 'created_by'])
         .where('id', '=', id)
         .where('kind', '=', 'manual')
         .where((eb) =>
@@ -382,6 +388,15 @@ export class ReminderService {
           'not_found',
           'Only a reminder somebody set by hand can be removed, never one made from a date.',
         );
+      // The question on the day a renewal is expected (0135) is answered, or
+      // goes with the renewal: never removed by itself.
+      if (mine.renewal) {
+        throw new ApiError(
+          409,
+          'renewal_question',
+          'This asks whether the new one has arrived. Answer it, or stop the renewal on the document.',
+        );
+      }
       if (mine.review && mine.created_by !== p.accountId && p.role !== 'owner') {
         throw new ApiError(
           403,
@@ -513,6 +528,20 @@ export class ReminderService {
         const words = await reminderWords(trx, [r]);
         return view(ofDocument(r), r.title, today, words.get(r.id) ?? null);
       }
+      // Held while its document's renewal is under way (0135): it reminds of
+      // nothing until that ends. Done with is answered as it is (an older
+      // phone's Done on a line it had kept); a snooze is refused.
+      if (r.held) {
+        if (asked !== 'done') {
+          throw new ApiError(
+            409,
+            'renewal_under_way',
+            'This paper’s renewal is under way, so its dates remind of nothing until it ends.',
+          );
+        }
+        const words = await reminderWords(trx, [r]);
+        return view(ofDocument(r), r.title, today, words.get(r.id) ?? null);
+      }
       const { action, ...set } = await decide(trx, ofDocument(r), today);
       const updated = await trx
         .updateTable('reminder')
@@ -584,6 +613,7 @@ function view(r: Row, title: string | null, today: string, word: string | null):
     note: r.note,
     recurrence: r.recurrence,
     review: r.review,
+    renewal: r.renewal,
     status: r.status,
     snoozed_until: snoozed,
     label: reminderLabel(fireAt, today, r.status, snoozed),

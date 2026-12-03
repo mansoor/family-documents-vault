@@ -661,6 +661,13 @@ const RULES: Record<string, Rule> = {
     bodies: (f) => [{}, { reason: 'Marked by an attacker', replaced_by: f.document }],
   },
   'DELETE /api/v1/documents/:id/no-longer-needed': { who: 'family' },
+  // A renewal under way, and stopped (0.9.0-dev.105): whoever may change it —
+  // never a viewer or a guest.
+  'POST /api/v1/documents/:id/renewal-under-way': {
+    who: 'family',
+    bodies: () => [{}, { still_waiting: true }],
+  },
+  'DELETE /api/v1/documents/:id/renewal-under-way': { who: 'family' },
   // A new version's details used, and taken back (0.9.0): whoever may
   // change the document — never a viewer or a guest.
   'POST /api/v1/documents/:id/renewal': {

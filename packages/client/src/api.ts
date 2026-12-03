@@ -1518,6 +1518,33 @@ export function createApi(http: Http) {
         token,
       }),
     /**
+     * Renewal under way (0.9.0-dev.105, `features.renewal_under_way`): the
+     * new one applied for, and expected by `expected_on` (a day after today,
+     * within two years; left out, three months from today on the household's
+     * calendar) — or, with `still_waiting: true`, a month on. Its status is
+     * `renewing`, its dates' reminders wait, and one asks on the expected day
+     * whether the new one has arrived. For whoever may change it, on a paper
+     * with an Expires date (`renewalOffered`): `422` otherwise, `409
+     * no_longer_needed` for one no longer needed, `409 renewal_not_under_way`
+     * for Still waiting on one that is not.
+     */
+    markRenewalUnderWay: (
+      token: string,
+      id: string,
+      body: { expected_on?: string; still_waiting?: boolean } = {},
+    ) =>
+      request<DocumentView>(`/api/v1/documents/${id}/renewal-under-way`, {
+        method: 'POST',
+        body,
+        token,
+      }),
+    /** "Stop: renewal not under way" (0.9.0-dev.105): its reminders come back as they were. */
+    stopRenewal: (token: string, id: string) =>
+      request<DocumentView>(`/api/v1/documents/${id}/renewal-under-way`, {
+        method: 'DELETE',
+        token,
+      }),
+    /**
      * Removes a document in the Trash for good (5.24, `features.remove_for_good`).
      * Owners only, and it always asks to confirm it's you first (`403
      * step_up_required`, action `remove_for_good`). One the caller filed, or

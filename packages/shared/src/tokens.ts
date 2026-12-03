@@ -176,6 +176,10 @@ export function statusTone(
     // Kept, and nothing to act on (0.9.0): said plainly, never in warning.
     case 'no_longer_needed':
       return { tone: 'neutral', icon: 'info', words: status.label };
+    // Its renewal under way (0.9.0-dev.105): calm, never in warning — the
+    // new one is on its way.
+    case 'renewing':
+      return { tone: 'neutral', icon: 'clock', words: status.label };
     default:
       // A value this client has never heard of is shown as its words,
       // plainly (API-02: unknown enum values are opaque).

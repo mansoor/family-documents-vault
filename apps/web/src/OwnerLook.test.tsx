@@ -222,8 +222,9 @@ describe('Needs attention across the width (the owner’s report)', () => {
       within(actions)
         .getAllByRole('button')
         .map((b) => b.textContent),
-      // And, for whoever may change it, Not needed any more (0.9.0).
-    ).toEqual(['A week', 'A month', 'Done', 'Not needed any more']);
+      // And, for whoever may change it, Renewal under way (0.9.0-dev.105)
+      // and Not needed any more (0.9.0).
+    ).toEqual(['A week', 'A month', 'Done', 'Renewal under way', 'Not needed any more']);
     // The bill, with no reminder: its status, and its ⋯ as on a phone.
     const bill = within(now).getByRole('rowheader', { name: /Council tax bill/ });
     const billRow = bill.closest('tr') as HTMLElement;
@@ -297,6 +298,7 @@ describe('Needs attention across the width (the owner’s report)', () => {
       'A week',
       'A month',
       'Done',
+      'Renewal under way',
       'Not needed any more',
     ]);
     expect(screen.getByRole('region', { name: 'Coming up' })).toBeVisible();

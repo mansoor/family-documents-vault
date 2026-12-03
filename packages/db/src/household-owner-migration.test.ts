@@ -212,9 +212,22 @@ describe.skipIf(!testAdminUrl())('migration 0087: the household, and a bill’s 
       await admin.query('select * from reminder where document_id = $1 order by id', [doc.bill])
     ).rows;
     // 0101 appends whether a reminder is a yearly review (H3), none of these, and the day a repeating one counts from.
+    // 0135 appends whether it is a renewal's question and whether it is held
+    // while one is under way: neither, here.
     expect(now.every((r: { review: boolean }) => r.review === false)).toBe(true);
     expect(
-      now.map((r: Record<string, unknown>) => ({ ...r, review: undefined, recur_from: undefined })),
+      now.every(
+        (r: { renewal: boolean; held: boolean }) => r.renewal === false && r.held === false,
+      ),
+    ).toBe(true);
+    expect(
+      now.map((r: Record<string, unknown>) => ({
+        ...r,
+        review: undefined,
+        recur_from: undefined,
+        renewal: undefined,
+        held: undefined,
+      })),
     ).toEqual(
       remindersBefore.map((row) => (row.kind === 'derived' ? { ...row, source: 'due_date' } : row)),
     );

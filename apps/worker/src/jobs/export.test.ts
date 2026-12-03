@@ -811,6 +811,36 @@ describe.skipIf(!testAdminUrl())('export.build job', () => {
     expect(of(hers, 'Sana green card NLN')).toBeNull();
   }, 60_000);
 
+  it('a renewal under way goes in index.json, index.csv and index.html (0.9.0-dev.105)', async () => {
+    const passport = await addDoc(
+      'Family passport RUW',
+      'household',
+      ownerMember,
+      'RUW-1',
+      'identity',
+    );
+    const plain = await addDoc('Family licence RUW', 'household', ownerMember, 'RUW-2', 'identity');
+    await admin.query(
+      `update document set renewal_expected_on = '2027-03-03',
+              renewal_marked_at = '2026-12-02T10:00:00Z'
+        where id = $1`,
+      [passport],
+    );
+    type Renewal = { since: string; expected_by: string } | null;
+    const x = await exported(ownerAccount);
+    const of = (title: string) =>
+      (
+        x.index.documents.find((d) => d.title === title) as unknown as
+          { renewal_under_way: Renewal } | undefined
+      )?.renewal_under_way;
+    expect(of('Family passport RUW')).toEqual({ since: '2026-12-02', expected_by: '2027-03-03' });
+    expect(of('Family licence RUW')).toBeNull();
+    const words = 'Renewal under way since 2 Dec 2026, expected by 3 Mar 2027';
+    expect(x.entries.get('index.csv')?.toString()).toContain(words);
+    expect(x.entries.get('index.html')?.toString()).toContain(words);
+    expect(plain).toBeTruthy();
+  }, 60_000);
+
   it('each document’s older versions’ own details go in index.json — an Only me one’s opened for its owner, one never kept said so (0.9.0, 0083)', async () => {
     /** An older version before its document's one: its own details kept, or not. */
     const older = async (

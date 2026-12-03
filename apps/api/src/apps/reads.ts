@@ -94,6 +94,11 @@ interface DocRowLike {
   notes_sealed: Buffer | null;
   sealed_details: string[];
   no_longer_needed_at: Date | null;
+  /**
+   * Its renewal under way (0135): an app is told `renewing`, as the family
+   * is, in place of expired or expiring (the API changelog says so).
+   */
+  renewal_expected_on: string | null;
 }
 
 export interface VersionRowLike {

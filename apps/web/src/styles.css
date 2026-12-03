@@ -8102,6 +8102,26 @@ html:has(.shell-phone):has(.has-toast) {
   font-weight: 600;
 }
 
+/* A renewal under way (0.9.0-dev.105), under a document's status: calm,
+   in the page's own ink — Renewing is nothing to worry about. */
+.renewal-line {
+  gap: 4px;
+}
+
+.renewal-line p {
+  margin: 0;
+}
+
+.renewal-line .row {
+  gap: 16px;
+  align-items: center;
+}
+
+/* Needs attention, once a paper is marked Renewing and its row has gone. */
+.attention-said {
+  margin: 0 0 8px;
+}
+
 .nln-banner .btn-link {
   padding: 0;
   min-height: var(--tap);

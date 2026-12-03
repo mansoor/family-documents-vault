@@ -176,6 +176,11 @@ interface Entry {
    */
   no_longer_needed: { since: string; reason: string | null; replaced_by: string | null } | null;
   /**
+   * Its renewal under way (0.9.0-dev.105): since when, on the family's
+   * calendar, and the day the new one is expected. Null while none is.
+   */
+  renewal_under_way: { since: string; expected_by: string } | null;
+  /**
    * Its older versions (0.9.0, 0083), newest first: each one's own details,
    * as they were when a newer version replaced it — an Only me one's kind's
    * details opened for its owner, whose export this is — or null for a
@@ -205,6 +210,12 @@ export function noLongerNeededWords(n: Entry['no_longer_needed']): string | null
   ]
     .filter((x) => x)
     .join(' · ');
+}
+
+/** A renewal under way, in a line: "Renewal under way since 2 Dec 2026, expected by 3 Mar 2027". */
+export function renewalWords(r: Entry['renewal_under_way']): string | null {
+  if (!r) return null;
+  return `Renewal under way since ${formatDate({ date: r.since, precision: 'day' })}, expected by ${formatDate({ date: r.expected_by, precision: 'day' })}`;
 }
 
 /** A column for one of the types' details: its key, and the name it is shown by. */
@@ -280,6 +291,10 @@ export async function buildExport(deps: ExportDeps, job: ExportJob): Promise<voi
           )
           .orderBy('category')
           .orderBy('title')
+          // Two of one name in the order they were filed, whatever else has
+          // been written since: the first keeps the plain file name.
+          .orderBy('created_at')
+          .orderBy('id')
           .execute(),
       );
       const members = await readAs(trx, as, (mine) =>
@@ -498,6 +513,13 @@ export async function buildExport(deps: ExportDeps, job: ExportJob): Promise<voi
         version_no: v?.version_no ?? null,
         sha256: v ? v.sha256.toString('hex') : null,
         no_longer_needed: unneeded(d),
+        renewal_under_way:
+          d.renewal_expected_on && d.renewal_marked_at
+            ? {
+                since: localToday(ctx.zone, new Date(d.renewal_marked_at)),
+                expected_by: String(d.renewal_expected_on).slice(0, 10),
+              }
+            : null,
         older_versions: olderOf(d.id),
       });
     }
@@ -679,13 +701,19 @@ function csv(entries: Entry[], details: DetailColumn[]): string {
   const tail = ['file', 'version_no', 'sha256', 'document_id', 'file_note'] as const;
   // A detail's name is somebody's writing too, so the header is guarded as
   // every cell is.
-  // No longer needed (0.9.0), in words, after the notes.
-  const header = [...cols, 'no_longer_needed', ...details.map((c) => c.label), ...tail].map(
-    csvCell,
-  );
+  // No longer needed (0.9.0), in words, after the notes; then a renewal
+  // under way (0.9.0-dev.105).
+  const header = [
+    ...cols,
+    'no_longer_needed',
+    'renewal_under_way',
+    ...details.map((c) => c.label),
+    ...tail,
+  ].map(csvCell);
   const row = (e: Entry) => [
     ...cols.map((c) => csvCell(e[c])),
     csvCell(noLongerNeededWords(e.no_longer_needed)),
+    csvCell(renewalWords(e.renewal_under_way)),
     ...details.map((c) => csvCell(detailValue(e.extra[c.key]))),
     ...tail.map((c) => csvCell(e[c])),
   ];
@@ -716,7 +744,7 @@ function html(
   const rows = entries
     .map(
       (e) =>
-        `<tr><td>${e.file ? `<a href="${esc(e.file)}">${esc(e.title)}</a>` : esc(e.title)}${e.file_note ? `<br><small>${esc(e.file_note)}</small>` : ''}${e.no_longer_needed ? `<br><small>${esc(noLongerNeededWords(e.no_longer_needed))}</small>` : ''}${e.source_folder ? `<br><small>${esc(`From the folder ‘${e.source_folder}’`)}</small>` : ''}</td><td>${esc(e.category)}</td><td>${esc(e.person)}</td><td>${esc(e.expires)}</td><td>${esc(e.identifier)}</td><td>${detailsOf(e)}</td><td>${esc([e.original_place, e.physical_location].filter((s) => s).join(' · '))}</td></tr>`,
+        `<tr><td>${e.file ? `<a href="${esc(e.file)}">${esc(e.title)}</a>` : esc(e.title)}${e.file_note ? `<br><small>${esc(e.file_note)}</small>` : ''}${e.no_longer_needed ? `<br><small>${esc(noLongerNeededWords(e.no_longer_needed))}</small>` : ''}${e.renewal_under_way ? `<br><small>${esc(renewalWords(e.renewal_under_way))}</small>` : ''}${e.source_folder ? `<br><small>${esc(`From the folder ‘${e.source_folder}’`)}</small>` : ''}</td><td>${esc(e.category)}</td><td>${esc(e.person)}</td><td>${esc(e.expires)}</td><td>${esc(e.identifier)}</td><td>${detailsOf(e)}</td><td>${esc([e.original_place, e.physical_location].filter((s) => s).join(' · '))}</td></tr>`,
     )
     .join('\n');
   // People (5.27): their photos, where there are any.

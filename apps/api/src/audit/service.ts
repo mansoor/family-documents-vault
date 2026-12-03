@@ -442,6 +442,11 @@ const RULES: ReadonlyMap<string, Audience | typeof BY_TYPE> = new Map<
   // replaced it: the document's line, for whoever may see the document.
   ['document.no_longer_needed', BY_TYPE],
   ['document.needed_again', BY_TYPE],
+  // 0.9.0-dev.105: its renewal under way, its expected day moved on, and
+  // its end: the document's line, for whoever may see the document.
+  ['document.renewal_under_way', BY_TYPE],
+  ['document.renewal_expected_changed', BY_TYPE],
+  ['document.renewal_ended', BY_TYPE],
   // 0.8.0 (S1): a copy added from a batch and taken back: the document's
   // line, for whoever may see the document, as its adding was.
   ['batch.version_undone', BY_TYPE],

@@ -628,6 +628,41 @@ export function registerDocuments(
     },
   );
 
+  // Renewal under way (0.9.0-dev.105, 0135): the new one applied for and
+  // expected by a day, the day moved on, and stopped. For whoever may change
+  // the document: a viewer is told so before the body is read.
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/documents/:id/renewal-under-way',
+    { preHandler: [app.requireAuth, needs('document.edit')] },
+    async (req, reply) => {
+      const body = parse(
+        z
+          .object({
+            expected_on: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/, 'A day, as YYYY-MM-DD.')
+              .optional(),
+            still_waiting: z.boolean().optional(),
+          })
+          .strict(),
+        req.body ?? {},
+      );
+      const d = await docs.markRenewalUnderWay(principal(req), req.params.id, body, metaOf(req));
+      reply.header('etag', d.etag);
+      return d;
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/v1/documents/:id/renewal-under-way',
+    { preHandler: [app.requireAuth, needs('document.edit')] },
+    async (req, reply) => {
+      const d = await docs.stopRenewal(principal(req), req.params.id, metaOf(req));
+      reply.header('etag', d.etag);
+      return d;
+    },
+  );
+
   app.post<{ Params: { id: string } }>(
     '/api/v1/documents/:id/visibility',
     auth,

@@ -120,6 +120,7 @@ import {
   REMINDER_OPEN,
   renewalChange,
   storedDerived,
+  storedRenewal,
   storedFields,
   storedLine,
   type DerivedReminder,
@@ -1271,6 +1272,8 @@ export class BatchService {
         'd.issued_precision',
         'd.expires_on',
         'd.expires_precision',
+        // Its renewal under way, which the dates below may end (0135).
+        'd.renewal_expected_on',
       ])
       .where('d.id', '=', into)
       .where('d.deleted_at', 'is', null)
@@ -1347,6 +1350,7 @@ export class BatchService {
       reminders: version.version_no > 1 ? open : [],
       derived,
       line,
+      renewal: doc.renewal_expected_on ? String(doc.renewal_expected_on).slice(0, 10) : null,
     };
     // What this accept confirmed of the document's details, for the Reading
     // check (0074, R0, the review's A-2): what the card sent of its number
@@ -2328,6 +2332,8 @@ export class BatchService {
     // Its derived reminders, each as it was before the accept — the edit
     // above may have made them again, under new ids (the review, M1).
     await putDerivedBack(trx, docId, prior.derived);
+    // Its renewal under way as it was, when the accept's dates ended it (0135).
+    await this.documents.putRenewalBack(trx, p, docId, prior.renewal ?? null, meta);
     // What its accept taught is taken back with it, and it is not counted (I4).
     await unlearnAccept(trx, p, held.id, { keys: this.keys });
     await appendAudit(trx, {
@@ -3375,6 +3381,8 @@ interface Prior {
   derived: DerivedReminder[];
   /** The last line of the log the accept wrote about the document: what came after is since (L3). */
   line: string | null;
+  /** The day its renewal under way was expected, then (0135); absent or null for none. */
+  renewal?: string | null;
 }
 
 /** What an item's sealed `prior_sealed` says, well formed, or null. */
@@ -3389,7 +3397,14 @@ function storedPrior(raw: unknown): Prior | null {
       typeof (m as { id?: unknown }).id === 'string' &&
       REMINDER_OPEN.has(String((m as { status?: unknown }).status)),
   );
-  return { v: 1, fields, reminders, derived: storedDerived(r.derived), line: storedLine(r.line) };
+  return {
+    v: 1,
+    fields,
+    reminders,
+    derived: storedDerived(r.derived),
+    line: storedLine(r.line),
+    renewal: storedRenewal((r as { renewal?: unknown }).renewal),
+  };
 }
 
 /** Its pages as the uploader is told: being drawn until they are, or why there are none. */

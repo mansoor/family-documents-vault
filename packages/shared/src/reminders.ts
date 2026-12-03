@@ -39,6 +39,16 @@ export interface ReminderView {
    * older vaults.
    */
   review?: boolean;
+  /**
+   * The question on the day a paper's renewal is expected (0.9.0-dev.105,
+   * `features.renewal_under_way`): "Has the new passport arrived?" — in
+   * `note`, so an older client shows it as a reminder somebody set. A
+   * client that knows it offers Add the new one, Still waiting (POST
+   * /documents/{id}/renewal-under-way with `still_waiting`) and Not needed
+   * any more, in place of a snooze and Done. Its `kind` is `manual`; it is
+   * never removed by DELETE /reminders/{id}. Absent from older vaults.
+   */
+  renewal?: boolean;
 }
 
 /**
