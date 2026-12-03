@@ -114,7 +114,10 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME, but package.json says $want. Bump the version before tagging."
             exit 1
           fi
+      # ESLint with type information outgrows Node's default heap.
       - run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
       - run: pnpm typecheck
       - run: pnpm test
       # A phone already in someone's pocket carries the client of one vault
