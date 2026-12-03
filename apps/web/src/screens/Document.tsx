@@ -48,10 +48,9 @@ import { RenewalLine } from '../renewal-under-way.js';
 import { DocPanes, type DocPanesView } from '../doc-panes.js';
 import { PageViewer } from '../page-viewer.js';
 import { useOpenedOnPage } from '../recently-opened.js';
-import { useShellMode } from '../shell.js';
+import { CategoryName, useShellMode } from '../shell.js';
 import {
   Button,
-  categoryLabel,
   ConfirmDialog,
   ErrorNote,
   IdScope,
@@ -630,6 +629,11 @@ function OneDocumentView(props: DocumentViewProps) {
         </p>
       )}
       <dl className="facts" ref={facts} tabIndex={-1}>
+        {/* Its category first, just above its kind, with its icon (0.9.0-dev.106). */}
+        <dt>Category</dt>
+        <dd>
+          <CategoryName category={doc.category} />
+        </dd>
         <dt>Type</dt>
         <dd>{type?.label ?? 'Not set'}</dd>
         <dt>Person</dt>
@@ -668,8 +672,6 @@ function OneDocumentView(props: DocumentViewProps) {
             </dd>
           </Fragment>
         ))}
-        <dt>Category</dt>
-        <dd>{categoryLabel(doc.category)}</dd>
         {/* The reader's own cabinet folders it is in (0.9.0, C1). */}
         <AlsoInRow documentId={doc.id} inTrash={Boolean(doc.deleted_at)} />
         {/* Where the original is kept is the household's (5.41): never a

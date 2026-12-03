@@ -121,6 +121,7 @@ function viewOf(a: Asked): TableView {
     dir: 'asc',
     person: a.person ? [a.person] : [],
     kind: a.kind ? [a.kind] : [],
+    category: [],
     status: a.status ? [a.status] : [],
     visibility: [],
     collection: [],

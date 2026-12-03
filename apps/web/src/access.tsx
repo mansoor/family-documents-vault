@@ -1,4 +1,5 @@
 import {
+  kindsByCategory,
   namedAllGone,
   zonedParts,
   zonedTime,
@@ -21,6 +22,7 @@ import { flushSync } from 'react-dom';
 import { api, ApiRequestError, type Member } from './api.js';
 import { describeError, useApp, useLoad } from './app-context.js';
 import { Button, Check, ConfirmDialog, ErrorNote } from './ui.js';
+import { CategoryIcon } from './shell.js';
 import { familyZoneNow } from './family-time.js';
 
 /**
@@ -237,14 +239,30 @@ export function LimitsPicker(props: {
           </div>
         )}
         <div className="limits-list limits-kinds">
-          {kinds.map((t) => (
-            <Check
-              key={t.key}
-              id={id(`kind-${t.key}`)}
-              label={t.short_label ?? t.label}
-              checked={v.types.includes(t.key)}
-              onChange={(on) => toggle('types', t.key, on)}
-            />
+          {/* Under their categories' headings (0.9.0-dev.106). */}
+          {kindsByCategory(kinds).map((g) => (
+            <div
+              key={g.category}
+              className="kind-group"
+              role="group"
+              aria-labelledby={id(`kinds-${g.category}`)}
+            >
+              <p id={id(`kinds-${g.category}`)} className="kind-group-head">
+                <CategoryIcon category={g.category} />
+                {g.label}
+              </p>
+              <div className="kind-group-list">
+                {g.kinds.map((t) => (
+                  <Check
+                    key={t.key}
+                    id={id(`kind-${t.key}`)}
+                    label={t.short_label ?? t.label}
+                    checked={v.types.includes(t.key)}
+                    onChange={(on) => toggle('types', t.key, on)}
+                  />
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       </fieldset>

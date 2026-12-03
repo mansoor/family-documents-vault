@@ -34,6 +34,7 @@ import {
   appAllowName,
   CATEGORY_LABELS,
   categoryLabel,
+  kindsByCategory,
   localToday,
   lookbackWords,
   NOTE_KIND,
@@ -63,6 +64,7 @@ import {
 } from 'react';
 import { api, ApiRequestError } from '../api.js';
 import { describeError, useApp, useLoad } from '../app-context.js';
+import { CategoryIcon } from '../shell.js';
 import { dayWordsOf, familyZoneNow, shortWhenWords } from '../family-time.js';
 import { storedRole } from '../session.js';
 import {
@@ -444,7 +446,7 @@ interface GrantRow {
 export function grantChoices(
   types: DocumentTypeView[],
   granted: readonly string[] = [],
-): Array<{ value: string; label: string }> {
+): Array<{ value: string; label: string; group?: string }> {
   const grantable = APP_GRANTABLE_CATEGORIES as readonly string[];
   const kinds = types.filter(
     (t, i) =>
@@ -454,10 +456,15 @@ export function grantChoices(
       !t.usually_essential &&
       (!t.hidden || granted.includes(`kind:${t.key}`)),
   );
-  return [
-    ...grantable.map((c) => ({ value: `category:${c}`, label: `All of ${categoryLabel(c)}` })),
-    ...kinds.map((t) => ({ value: `kind:${t.key}`, label: t.label })),
-  ];
+  // Under each category's heading (0.9.0-dev.106): all of it first, then its kinds.
+  const byCategory = new Map(kindsByCategory(kinds).map((g) => [g.category, g.kinds]));
+  return grantable.flatMap((c) => {
+    const group = categoryLabel(c);
+    return [
+      { value: `category:${c}`, label: `All of ${group}`, group },
+      ...(byCategory.get(c) ?? []).map((t) => ({ value: `kind:${t.key}`, label: t.label, group })),
+    ];
+  });
 }
 
 /** Each grant in words: "Bank statement: the last 12 months". */
@@ -684,7 +691,9 @@ function CategoryCheck(props: {
         onChange={() => props.onChange(!all)}
       />
       <label htmlFor={props.id}>
-        <span className="visually-hidden">All of</span> {categoryLabel(props.group.category)}
+        <span className="visually-hidden">All of</span>{' '}
+        <CategoryIcon category={props.group.category} />
+        {categoryLabel(props.group.category)}
       </label>
     </div>
   );

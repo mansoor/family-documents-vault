@@ -77,6 +77,7 @@ import { DocRow } from './screens/Home.js';
 import { useChangesBeside, useOpenDocument } from './flyout-context.js';
 import { issuersChanged, useIssuersVersion } from './issuer-store.js';
 import { storedRole } from './session.js';
+import { CategoryIcon, CategoryName } from './shell.js';
 
 /**
  * My cabinet (0.9.0, C1; the owner's idea of 13 Nov 2026): the same
@@ -521,6 +522,61 @@ function UnfiledPane(props: {
   );
 }
 
+/**
+ * Which level a cabinet's own nodes are (0.9.0-dev.106): the cabinet itself
+ * (none with two levels: "My cabinet"), its drawers and its folders.
+ */
+function nodeLevelsOf(
+  layout: CabinetLayout,
+  cabinet: Cabinet,
+): {
+  cabinet?: CabinetLevel | undefined;
+  drawer?: CabinetLevel | undefined;
+  folder?: CabinetLevel | undefined;
+} {
+  const levels = cabinetLevels(layout, cabinet);
+  if (!levels) return {};
+  const nodes = nodeLevels(levels);
+  return nodes.length < LEVEL_LIMITS.nodes
+    ? { drawer: nodes[0], folder: nodes[1] }
+    : { cabinet: nodes[0], drawer: nodes[1], folder: nodes[2] };
+}
+
+/** The one category a folder asks, if it asks exactly one: none for a merged one. */
+function oneCategory(f: CabinetFolder | undefined): string | null {
+  const asked = (f?.filter.category ?? '').split(',').filter((c) => c !== '');
+  return asked.length === 1 ? (asked[0] ?? null) : null;
+}
+
+/**
+ * The category a cabinet, drawer or folder stands for, where it is the
+ * Topic level (0.9.0-dev.106): its icon goes before its name.
+ */
+export function topicOfCabinet(layout: CabinetLayout, c: Cabinet): string | null {
+  return nodeLevelsOf(layout, c).cabinet === 'topic' ? (c.drawn?.value ?? null) : null;
+}
+export function topicOfDrawer(layout: CabinetLayout, c: Cabinet, d: CabinetDrawer): string | null {
+  if (nodeLevelsOf(layout, c).drawer !== 'topic') return null;
+  const each = new Set(d.folders.map(oneCategory));
+  return each.size === 1 ? ([...each][0] ?? null) : null;
+}
+export function topicOfFolder(layout: CabinetLayout, c: Cabinet, f: CabinetFolder): string | null {
+  return nodeLevelsOf(layout, c).folder === 'topic' ? oneCategory(f) : null;
+}
+
+/** A divider's step that is a topic: its category (none for "No topic yet"). */
+const stepTopic = (key: string | undefined): string | null =>
+  key?.startsWith('topic:') ? key.slice('topic:'.length) || null : null;
+
+/** A name, with its category's icon before it where it stands for one. */
+function Named(props: { category: string | null; name: string }) {
+  return props.category ? (
+    <CategoryName category={props.category} label={props.name} />
+  ) : (
+    <>{props.name}</>
+  );
+}
+
 /** Never shown: what Browse falls back to were it given no cabinet to show. */
 const NO_CABINET: Cabinet = { id: '', name: '', hidden: false, drawers: [] };
 
@@ -603,7 +659,9 @@ function Browse(props: {
                 onClick={() => props.onChoose(c.id)}
               >
                 <CabinetIcon />
-                <span className="cab-card-name">{c.name}</span>
+                <span className="cab-card-name">
+                  <Named category={topicOfCabinet(layout, c)} name={c.name} />
+                </span>
                 <span className="muted">
                   {n === 1 ? (folders === 1 ? '1 folder' : `${folders} folders`) : `${n} drawers`}
                 </span>
@@ -623,6 +681,7 @@ function Browse(props: {
             // name stays said here and in the folder's path.
             <OnlyDrawer
               drawer={drawers[0]}
+              topicOf={(f) => topicOfFolder(layout, cabinet, f)}
               counts={counts}
               current={found?.f.id}
               onChoose={(f) => props.onChoose(cabinet.id, f)}
@@ -649,7 +708,14 @@ function Browse(props: {
                             {only.name}, in the {d.name} drawer
                           </span>
                           <span aria-hidden="true">
-                            {d.name} <span className="cab-via">› {only.name}</span>
+                            <Named category={topicOfDrawer(layout, cabinet, d)} name={d.name} />{' '}
+                            <span className="cab-via">
+                              ›{' '}
+                              <Named
+                                category={topicOfFolder(layout, cabinet, only)}
+                                name={only.name}
+                              />
+                            </span>
                           </span>
                         </span>
                         <Count n={counts[only.id]} />
@@ -668,7 +734,9 @@ function Browse(props: {
                       <span aria-hidden="true" className="cab-caret">
                         {isOpen ? '▾' : '▸'}
                       </span>
-                      <span className="cab-drawer-name">{d.name}</span>
+                      <span className="cab-drawer-name">
+                        <Named category={topicOfDrawer(layout, cabinet, d)} name={d.name} />
+                      </span>
                       <span className="muted cab-n">
                         {folders.length === 1 ? '1 folder' : `${folders.length} folders`}
                       </span>
@@ -684,7 +752,9 @@ function Browse(props: {
                               onClick={() => props.onChoose(cabinet.id, f.id)}
                             >
                               <FolderIcon />
-                              <span className="cab-folder-name">{f.name}</span>
+                              <span className="cab-folder-name">
+                                <Named category={topicOfFolder(layout, cabinet, f)} name={f.name} />
+                              </span>
                               <Count n={counts[f.id]} />
                             </button>
                           </li>
@@ -702,6 +772,7 @@ function Browse(props: {
             key={found.f.id}
             path={[cabinet.name, found.d.name, found.f.name]}
             folder={found.f}
+            category={topicOfFolder(layout, cabinet, found.f)}
             count={counts[found.f.id]}
             names={names}
             onChanged={props.onChanged}
@@ -732,6 +803,8 @@ function Browse(props: {
  */
 function OnlyDrawer(props: {
   drawer: CabinetDrawer;
+  /** A folder's category, where folders are the Topic level (0.9.0-dev.106). */
+  topicOf: (f: CabinetFolder) => string | null;
   counts: Record<string, number | null>;
   current: string | undefined;
   onChoose: (folder: string) => void;
@@ -754,7 +827,9 @@ function OnlyDrawer(props: {
                 onClick={() => props.onChoose(f.id)}
               >
                 <FolderIcon />
-                <span className="cab-folder-name">{f.name}</span>
+                <span className="cab-folder-name">
+                  <Named category={props.topicOf(f)} name={f.name} />
+                </span>
                 <Count n={counts[f.id]} />
               </button>
             </li>
@@ -775,6 +850,8 @@ function OnlyDrawer(props: {
 function FolderPane(props: {
   path: [string, string, string];
   folder: CabinetFolder;
+  /** The category it stands for, where folders are the Topic level (0.9.0-dev.106). */
+  category?: string | null;
   count: number | null | undefined;
   names: ReturnType<typeof useNames>;
   /** Something in it changed (a pin taken away): the counts are asked again. */
@@ -842,6 +919,7 @@ function FolderPane(props: {
       <div className="cab-pane-head">
         <h2 id={headingId} className="cab-tab">
           <FolderIcon />
+          {props.category && <CategoryIcon category={props.category} size={20} />}
           <span>{folder.name}</span>
         </h2>
         <Link
@@ -919,6 +997,7 @@ function FolderPane(props: {
             <DividerGroup
               key={`${g.key}:${asked}`}
               name={g.name}
+              category={stepTopic(g.key)}
               count={g.leaves.reduce((n, d) => n + d.count, 0)}
               startOpen={g.leaves.some((d) => d.key === firstOpen)}
             >
@@ -990,6 +1069,8 @@ function dividerGroups(
 /** The tab of a first step of a folder's dividers, its leaves inside it, opened and closed. */
 function DividerGroup(props: {
   name: string;
+  /** Its category, where its step is a topic (0.9.0-dev.106). */
+  category: string | null;
   count: number;
   startOpen: boolean;
   children: ReactNode;
@@ -1009,7 +1090,9 @@ function DividerGroup(props: {
           <span aria-hidden="true" className="cab-caret">
             {open ? '▾' : '▸'}
           </span>
-          <span className="cab-divider-name">{props.name}</span>
+          <span className="cab-divider-name">
+            <Named category={props.category} name={props.name} />
+          </span>
           <Count n={props.count} />
         </button>
       </h3>
@@ -1131,6 +1214,10 @@ function DividerSection(props: {
   );
   if (divider.kind === 'all') return <div className="cab-divider-all">{list}</div>;
   const words = dividerWords(divider);
+  // A topic's divider says its category with its icon (0.9.0-dev.106): its
+  // one step, or inside a group the one after the group's.
+  const named = props.nested ? divider.path?.slice(1) : divider.path;
+  const category = named?.length === 1 ? stepTopic(named[0]?.key) : null;
   const Heading = props.nested ? 'h4' : 'h3';
   return (
     <section className="cab-divider">
@@ -1145,7 +1232,9 @@ function DividerSection(props: {
           <span aria-hidden="true" className="cab-caret">
             {open ? '▾' : '▸'}
           </span>
-          <span className="cab-divider-name">{props.label ?? divider.name}</span>
+          <span className="cab-divider-name">
+            <Named category={category} name={props.label ?? divider.name} />
+          </span>
           {words && <span className="muted cab-divider-days">{words}</span>}
           <Count n={divider.count} />
         </button>

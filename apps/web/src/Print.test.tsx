@@ -354,6 +354,13 @@ describe('a document’s details sheet and its pages, worked out', () => {
     }
   });
 
+  it('says its category first, just above its kind, as its page does (0.9.0-dev.106)', () => {
+    const labels = documentFacts(doc, type, 'Mansoor Seikh', 'owner').map((f) => f.label);
+    expect(labels.slice(0, 3)).toEqual(['Category', 'Type', 'Person']);
+    expect(labels.filter((l) => l === 'Category')).toHaveLength(1);
+    expect(labels.indexOf('Status')).toBeGreaterThan(labels.indexOf('Type'));
+  });
+
   it('says Sensitive, a caregiver’s mark, and “Nothing to renew” as the page does', () => {
     const facts = documentFacts(
       {

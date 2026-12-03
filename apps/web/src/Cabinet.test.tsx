@@ -334,8 +334,9 @@ describe('browsing my cabinet', () => {
     expect(within(grid).getAllByRole('row')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: `Take off the filter Dated ${thisYear}` }));
     await waitFor(() => expect(within(grid).getAllByRole('row')).toHaveLength(3));
-    expect(screen.getByText('Topic: Identity')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Take off the filter Topic: Identity' }));
+    // The folder's topic is the table's own Category filter (0.9.0-dev.106).
+    expect(screen.getByText('Category: Identity')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Take off the filter Category: Identity' }));
     await waitFor(() => expect(window.location.search).toBe(''));
   });
 });
@@ -453,6 +454,22 @@ describe('levels with one group, passed over while browsing', () => {
   };
   const open = (path: string) =>
     at(path, { cabinet: { layout: SKIPPED, version: 4, updated_at: new Date().toISOString() } });
+
+  it('a cabinet of a topic has its category’s icon before its name; a drawer of a year none (0.9.0-dev.106)', async () => {
+    open('/documents?show=cabinet');
+    const cards = await screen.findByRole('list', { name: 'Your cabinets' });
+    const card = within(cards).getByRole('button', { name: /^Identity/ });
+    const icon = card.querySelector('.cab-card-name svg.category-icon');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    // Each topic its own icon.
+    const shapes = within(cards)
+      .getAllByRole('button')
+      .map((b) => b.querySelector('.cab-card-name svg.category-icon')?.innerHTML);
+    expect(new Set(shapes).size).toBe(3);
+    // Its drawers are years: no icon.
+    const tree = await screen.findByRole('navigation', { name: 'Drawers and folders in Identity' });
+    expect(tree.querySelector('svg.category-icon')).toBeNull();
+  });
 
   it('shows a drawer with one folder as one row that opens it, its path still naming the drawer, and Back goes where it was', async () => {
     const state = open('/documents?show=cabinet');
@@ -947,10 +964,10 @@ describe('a folder in the table, whole (the review)', () => {
     );
     render(<App />);
     const chips = await screen.findByRole('group', { name: 'Filters chosen' });
-    expect(within(chips).getByText('Topic: Identity')).toBeVisible();
+    expect(within(chips).getByText('Category: Identity')).toBeVisible();
     expect(within(chips).getByText(`Dated ${thisYear}`)).toBeVisible();
     fireEvent.click(
-      within(chips).getByRole('button', { name: 'Take off the filter Topic: Identity' }),
+      within(chips).getByRole('button', { name: 'Take off the filter Category: Identity' }),
     );
     await waitFor(() => expect(window.location.search).not.toContain('category'));
     expect(window.location.search).toContain('dated_from');

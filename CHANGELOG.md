@@ -6,6 +6,20 @@ All notable changes to Family Document Vault. The format follows
 
 ## [Unreleased]
 
+## [0.9.0-dev.106] - 2026-12-03 — categories in sight
+
+### Added
+
+- **A Category filter in Documents.** Choose one category or several, as you choose kinds or statuses; each is a chip you can take off. A cabinet folder opened in the table ticks its category here, so it is said once, not twice.
+- **A Category column**, beside Kind, with its icon: show it from **Columns** (it starts hidden, so the table at a wide window keeps every column it had whole) and sort by it, A to Z or Z to A.
+- **An icon for each of the twelve categories**, before its name wherever the name is shown: the Documents column and filter, a document's page, the Home tiles, the cabinet's topic drawers, folders and dividers, Kinds of document, and a connected app's choices.
+- **For apps:** `features.category_sort` (`sort=category`), the category icons' names in `@fdv/shared`, and several categories on the list as before; see the API changelog.
+
+### Changed
+
+- **Kinds of document are listed under their categories** wherever you choose one — the Add and Edit card, a batch's kind, the Inbox, the checklist, what a viewer may see, the Documents and collection filters, and what a connected app may read — Identity first and Other last. "Not sure yet" stays at the top.
+- **A document's page says its category first**, just above its kind, and so does its printed details sheet.
+
 ## [0.9.0-dev.105] - 2026-12-02 — a renewal under way
 
 ### Added

@@ -39,6 +39,8 @@ const sum = (w: Record<string, number>) => Object.values(w).reduce((s, n) => s +
 const HEADER_TEXT: Record<ColumnKey, number> = {
   title: 35,
   kind: 33,
+  // "CATEGORY" (0.9.0-dev.106).
+  category: 70,
   person: 53,
   issued: 47,
   expires: 54,
@@ -55,6 +57,7 @@ const HEADER_TEXT: Record<ColumnKey, number> = {
  */
 const USUAL: Partial<Record<ColumnKey, number>> = {
   kind: 145 + 16, // "Visa / residence permit"
+  category: 16 + 6 + 124 + 16, // its icon, "Property & vehicle"
   person: 55 + 16, // "Mansoor"
   issued: 90 + 16, // "28 Sept 2026", figures of one width
   expires: 90 + 16,

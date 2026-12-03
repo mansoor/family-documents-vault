@@ -6,7 +6,6 @@ import {
   SENSITIVE_MEANS,
   can,
   CATEGORY_LABELS,
-  categoryLabel,
   CORE_FIELDS,
   dateReminderSentence,
   deriveStatus,
@@ -38,6 +37,7 @@ import {
 } from '@fdv/shared';
 import { Children, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { CategoryIcon, CategoryName } from '../shell.js';
 import { api, ApiRequestError } from '../api.js';
 import { describeError, useApp, useLoad } from '../app-context.js';
 import { storedRole } from '../session.js';
@@ -336,7 +336,8 @@ function KindLink({ kind }: { kind: DocumentTypeView }) {
     <Link to={`${LIST}/${encodeURIComponent(kind.key)}`} className="rowbtn">
       <span className="doc-title">{kind.label}</span>
       <span className="muted">
-        {categoryLabel(kind.category)}
+        {/* Its category's icon before its name (0.9.0-dev.106). */}
+        <CategoryName category={kind.category} />
         {state}
       </span>
     </Link>
@@ -1086,8 +1087,8 @@ function KindEditor(props: {
       <TopBar title={kind ? kind.label : 'Add a kind'} back={LIST} />
       {builtin ? (
         <p className="lede">
-          Built in: it keeps its name, and it is filed under {categoryLabel(kind.category)}. What
-          the card asks is the family’s to change.
+          Built in: it keeps its name, and it is filed under{' '}
+          <CategoryName category={kind.category} />. What the card asks is the family’s to change.
         </p>
       ) : (
         <p className="lede">
@@ -1127,6 +1128,8 @@ function KindEditor(props: {
             label="Category"
             value={draft.category}
             onChange={(category) => edit((d) => ({ ...d, category }))}
+            // The chosen one's icon beside the label: a select draws none (0.9.0-dev.106).
+            mark={<CategoryIcon category={draft.category} />}
             options={Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label }))}
             hint="Where it sits in the lists, on the web and on the phone."
           />

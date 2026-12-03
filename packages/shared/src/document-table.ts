@@ -19,6 +19,9 @@ import { refusalFor, seesLocation, type Role } from './roles.js';
 export const DOCUMENT_SORTS = [
   'title',
   'kind',
+  // Its category, by its name (0.9.0-dev.106, `features.category_sort`):
+  // "Bills & utilities" before "Identity".
+  'category',
   'person',
   'issued',
   'expires',

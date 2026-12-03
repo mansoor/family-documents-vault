@@ -1,6 +1,14 @@
 import { leaveThen, release } from './leave-guard.js';
 import { hasDrafts } from './note-drafts.js';
-import { can, roleLabel, type Capabilities, type Role } from '@fdv/shared';
+import {
+  can,
+  categoryIcon,
+  categoryLabel,
+  roleLabel,
+  type Capabilities,
+  type CategoryIconName,
+  type Role,
+} from '@fdv/shared';
 import {
   startTransition,
   useEffect,
@@ -104,7 +112,9 @@ type IconName =
   | 'signOut'
   | 'lock'
   | 'file'
-  | 'files';
+  | 'files'
+  // A category's (0.9.0-dev.106), by the name the phone's Lucide gives it.
+  | CategoryIconName;
 
 /** Each drawn in strokes, as the app's own bin is: emoji differ on every phone. */
 const DRAWN: Record<IconName, ReactNode> = {
@@ -206,12 +216,89 @@ const DRAWN: Record<IconName, ReactNode> = {
       <path d="M5.5 17.5v-14h7" />
     </>
   ),
+  // The twelve categories (0.9.0-dev.106, CATEGORY_ICONS), drawn as the rest are.
+  'id-card': (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10.5" r="2" />
+      <path d="M5.8 16c.5-1.5 1.7-2.4 3.2-2.4s2.7.9 3.2 2.4" />
+      <path d="M14.5 10h4M14.5 13.5h3" />
+    </>
+  ),
+  scale: (
+    <>
+      <path d="M12 4v16M8 20h8M4.5 7h15" />
+      <path d="M7 7 4 13.5a3 3 0 0 0 6 0z" />
+      <path d="m17 7-3 6.5a3 3 0 0 0 6 0z" />
+    </>
+  ),
+  house: (
+    <>
+      <path d="M4 10.5 12 4l8 6.5" />
+      <path d="M6 9v11h12V9" />
+      <path d="M10 20v-5.5h4V20" />
+    </>
+  ),
+  landmark: (
+    <>
+      <path d="M3.5 9.5 12 4.5l8.5 5z" />
+      <path d="M6 12.5v5M10 12.5v5M14 12.5v5M18 12.5v5" />
+      <path d="M3.5 20.5h17" />
+    </>
+  ),
+  receipt: (
+    <>
+      <path d="M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z" />
+      <path d="M9 8.5h6M9 12h6M9 15.5h4" />
+    </>
+  ),
+  shield: <path d="M12 3.5 19 6v5.5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z" />,
+  stethoscope: (
+    <>
+      <path d="M6.5 3.5H5V9a4 4 0 0 0 8 0V3.5h-1.5" />
+      <path d="M9 13v2.5a4.5 4.5 0 0 0 9 0V14" />
+      <circle cx="18" cy="12" r="2" />
+    </>
+  ),
+  'graduation-cap': (
+    <>
+      <path d="M2.5 9.5 12 5l9.5 4.5L12 14z" />
+      <path d="M6.5 11.5V16c1.5 1.4 3.5 2 5.5 2s4-.6 5.5-2v-4.5" />
+      <path d="M21.5 9.5v5" />
+    </>
+  ),
+  zap: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />,
+  briefcase: (
+    <>
+      <rect x="3.5" y="7.5" width="17" height="12" rx="2" />
+      <path d="M9 7.5v-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+      <path d="M3.5 12.5h17" />
+    </>
+  ),
+  'paw-print': (
+    <>
+      <circle cx="6.5" cy="10.5" r="1.8" />
+      <circle cx="10" cy="6.5" r="1.8" />
+      <circle cx="14.5" cy="6.5" r="1.8" />
+      <circle cx="18" cy="10.5" r="1.8" />
+      <path d="M8.5 17.5c0-2.5 1.7-4.5 3.7-4.5s3.8 2 3.8 4.5c0 1.6-1.4 2.5-3.8 2.5s-3.7-.9-3.7-2.5z" />
+    </>
+  ),
+  folder: <path d="M3.5 6.5h6l2 2.5h9v10.5h-17z" />,
 };
 
-function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+function Icon({
+  name,
+  size = 20,
+  className,
+}: {
+  name: IconName;
+  size?: number;
+  className?: string;
+}) {
   return (
     <svg
-      className="icon"
+      className={className ? `icon ${className}` : 'icon'}
       aria-hidden="true"
       width={size}
       height={size}
@@ -224,6 +311,26 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     >
       {DRAWN[name]}
     </svg>
+  );
+}
+
+/**
+ * A category's icon (0.9.0-dev.106), before its name wherever it is said:
+ * decorative, as the name is always there. None for no category, or one this
+ * app does not know.
+ */
+export function CategoryIcon(props: { category: string | null | undefined; size?: number }) {
+  const name = categoryIcon(props.category);
+  return name ? <Icon name={name} size={props.size ?? 16} className="category-icon" /> : null;
+}
+
+/** A category's name with its icon before it: "Identity", drawn. */
+export function CategoryName(props: { category: string | null | undefined; label?: string }) {
+  return (
+    <span className="category-name">
+      <CategoryIcon category={props.category} />
+      {props.label ?? categoryLabel(props.category ?? null)}
+    </span>
   );
 }
 

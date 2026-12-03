@@ -29,7 +29,9 @@ import {
   NOT_SURE_YET,
   THE_HOUSEHOLD,
   SENSITIVE_LABEL,
-  categoriesWords,
+  CATEGORY_LABELS,
+  categoryLabel,
+  kindsByCategory,
   rangeWords,
 } from '@fdv/shared';
 import {
@@ -101,7 +103,7 @@ import {
 } from '../column-widths.js';
 import { useIssuersVersion } from '../issuer-store.js';
 import { storedRole } from '../session.js';
-import { moveInMenu, useShellMode } from '../shell.js';
+import { CategoryIcon, moveInMenu, useShellMode } from '../shell.js';
 import { plainClick, useChangesBeside, useFlyouts, useOpenDocument } from '../flyout-context.js';
 import { None, OutcomeNote, PickAll, useGrid, type Outcome } from '../table-grid.js';
 import { ADDRESS_ROOM, ChipRow, MultiFilter, useAtOnce, type Chip } from '../multi-filter.js';
@@ -639,6 +641,8 @@ export function directionWords(sort: DocumentSort): Record<SortDirection, string
 export const SORT_LABELS: Record<DocumentSort, string> = {
   title: 'Title',
   kind: 'Kind',
+  // Its category, by its name (0.9.0-dev.106).
+  category: 'Category',
   person: 'Person',
   issued: 'Issued',
   expires: 'Expires',
@@ -668,6 +672,7 @@ function countWords(pages: Pages, view: TableView): string {
 export const FILTER_ANY: Record<FilterKey, string> = {
   person: 'All people',
   kind: 'All kinds',
+  category: 'All categories',
   status: 'Any status',
   visibility: 'Anyone can see',
   collection: 'All collections',
@@ -687,7 +692,7 @@ export function filterChoices(
   view: Pick<TableView, FilterKey>,
   /** Documents' own table has no notes, so no Note among its kinds. */
   withNotes = true,
-): Array<{ value: string; label: string }> {
+): Array<{ value: string; label: string; group?: string; category?: string }> {
   switch (key) {
     case 'person':
       return [
@@ -701,8 +706,23 @@ export function filterChoices(
         .filter((t) => !t.hidden || view.kind.includes(t.key))
         .filter((t) => withNotes || t.key !== NOTE_KIND)
         .sort((a, b) => a.label.localeCompare(b.label));
-      return kinds.map((t) => ({ value: t.key, label: t.label }));
+      // Under their categories, A to Z within each (0.9.0-dev.106).
+      return kindsByCategory(kinds).flatMap((g) =>
+        g.kinds.map((t) => ({
+          value: t.key,
+          label: t.label,
+          group: g.label,
+          category: g.category,
+        })),
+      );
     }
+    case 'category':
+      // The twelve, in their own order (0.9.0-dev.106).
+      return Object.entries(CATEGORY_LABELS).map(([value, label]) => ({
+        value,
+        label,
+        category: value,
+      }));
     case 'status':
       return Object.entries(STATUS_WORDS).map(([value, label]) => ({ value, label }));
     case 'visibility':
@@ -742,6 +762,7 @@ export function choiceWords(key: FilterKey, value: string, known: Known): string
   const offered = filterChoices(key, known, {
     person: [],
     kind: [value],
+    category: [],
     status: [],
     visibility: [],
     collection: [],
@@ -763,6 +784,8 @@ export function unknownWords(key: FilterKey, value: string): string {
       return 'someone in the family';
     case 'kind':
       return 'another kind';
+    case 'category':
+      return categoryLabel(value);
     case 'collection':
       return 'a collection';
     case 'status':
@@ -808,7 +831,15 @@ function TableFilter(props: {
       label={FILTER_LABELS[k]}
       any={FILTER_ANY[k]}
       values={view[k]}
-      options={filterChoices(k, props.known, view, props.withNotes)}
+      // A category's icon before its name, and before each kind's heading
+      // (0.9.0-dev.106).
+      options={filterChoices(k, props.known, view, props.withNotes).map((o) =>
+        o.category === undefined
+          ? o
+          : k === 'category'
+            ? { ...o, icon: <CategoryIcon category={o.category} /> }
+            : { ...o, groupIcon: <CategoryIcon category={o.category} /> },
+      )}
       unknown={(v) => unknownWords(k, v)}
       find={FIND_WORDS[k]}
       field={k}
@@ -858,6 +889,7 @@ export function choiceChips(
 export const FILTER_LABELS: Record<FilterKey, string> = {
   person: 'Person',
   kind: 'Kind',
+  category: 'Category',
   status: 'Status',
   visibility: 'Visibility',
   collection: 'Collection',
@@ -882,11 +914,11 @@ function filtersFor(known: Known, scoped = false): FilterKey[] {
 
 /**
  * What a cabinet's folder asked that the table has no filter for (0.9.0,
- * C1): a topic, a date range, who issued it, where it is kept, Essential.
- * Each said as chips, a topic or an issuer one each (0.9.0-dev.92), each
- * taken off by itself; and, where the folder asked for its notes too, that
- * the table's count may differ. Its people, kinds and tags are the table's
- * own filters' choices, chips of their own.
+ * C1): a date range, who issued it, where it is kept, Essential. Each said
+ * as chips, an issuer one each (0.9.0-dev.92), each taken off by itself;
+ * and, where the folder asked for its notes too, that the table's count may
+ * differ. Its people, kinds, categories (since 0.9.0-dev.106) and tags are
+ * the table's own filters' choices, chips of their own.
  */
 export function useFolderChips(view: TableView, setView: (v: TableView) => void): Chip[] {
   const f = view.folder;
@@ -903,8 +935,8 @@ export function useFolderChips(view: TableView, setView: (v: TableView) => void)
     key === NO_ISSUER
       ? NO_ISSUER_GIVEN
       : `From ${issuers?.find((g) => g.key === key || g.members.some((m) => m.key === key))?.name ?? key}`;
-  /** One of a folder's keys taken off, the rest kept (a topic, an issuer). */
-  const withoutKey = (k: 'category' | 'issuer', key: string) => {
+  /** One of a folder's issuers taken off, the rest kept. */
+  const withoutKey = (k: 'issuer', key: string) => {
     const rest = keysOf(f.keys[k]).filter((x) => x !== key);
     const keys = { ...f.keys };
     if (rest.length > 0) keys[k] = rest.join(',');
@@ -921,11 +953,6 @@ export function useFolderChips(view: TableView, setView: (v: TableView) => void)
     return words ? [{ key: from, words: `${label} ${words}`, clear: () => without(from, to) }] : [];
   };
   return [
-    ...keysOf(k.category).map((topic) => ({
-      key: `category:${topic}`,
-      words: `Topic: ${categoriesWords(topic)}`,
-      clear: () => withoutKey('category', topic),
-    })),
     ...range('dated_from', 'dated_to', 'Dated'),
     ...range('issued_from', 'issued_to', 'Issued'),
     ...range('added_from', 'added_to', 'Added'),
@@ -1703,6 +1730,22 @@ function Cell(props: { column: Column; doc: DocumentView; known: Known; offset: 
     case 'kind': {
       const label = known.types.find((t) => t.key === doc.type_key)?.label;
       return <td>{label ? <Clip text={label} /> : <None />}</td>;
+    }
+    case 'category': {
+      // Its icon before its name (0.9.0-dev.106).
+      const label = doc.category ? categoryLabel(doc.category) : null;
+      return (
+        <td>
+          {label ? (
+            <Clip text={label}>
+              <CategoryIcon category={doc.category} />
+              {label}
+            </Clip>
+          ) : (
+            <None />
+          )}
+        </td>
+      );
     }
     case 'person': {
       const name = doc.owner_member_id

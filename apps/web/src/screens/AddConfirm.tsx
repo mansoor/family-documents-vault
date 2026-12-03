@@ -93,6 +93,7 @@ import {
   Switch,
   TextArea,
   TopBar,
+  kindChoices,
 } from '../ui.js';
 import { LinksChoiceDialog, linksAsk, type LinksAsk } from './Visibility.js';
 import { StillSharedDialog } from '../sensitive-confirm.js';
@@ -1853,12 +1854,14 @@ export function ConfirmForm(props: {
           options={[
             { value: '', label: 'Not sure yet' },
             // A kind hidden or archived is not offered for a new document;
-            // one already filed under it keeps it (the 5.12 review).
-            ...types
-              // A note is written, not filed: never a kind to choose (the N1 review).
-              .filter((t) => t.key !== NOTE_KIND)
-              .filter((t) => !t.hidden || t.key === base.typeKey || t.key === typeKey)
-              .map((t) => ({ value: t.key, label: t.label })),
+            // one already filed under it keeps it (the 5.12 review). Under
+            // their categories' headings (0.9.0-dev.106).
+            ...kindChoices(
+              types
+                // A note is written, not filed: never a kind to choose (the N1 review).
+                .filter((t) => t.key !== NOTE_KIND)
+                .filter((t) => !t.hidden || t.key === base.typeKey || t.key === typeKey),
+            ),
           ]}
         />
         {chip('type_key', typeKey === '', 'what it is', () => {

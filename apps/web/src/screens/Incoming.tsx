@@ -18,7 +18,16 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiRequestError } from '../api.js';
 import { describeError, useApp, useLoad } from '../app-context.js';
 import { storedRole } from '../session.js';
-import { Button, ConfirmDialog, ErrorNote, Field, Select, TopBar, useArrivedSaid } from '../ui.js';
+import {
+  Button,
+  ConfirmDialog,
+  ErrorNote,
+  Field,
+  kindChoices,
+  Select,
+  TopBar,
+  useArrivedSaid,
+} from '../ui.js';
 import { dayWordsOf, exactWords, familyZoneNow } from '../family-time.js';
 
 /**
@@ -477,7 +486,8 @@ function IncomingFile(props: {
               value={typeKey}
               options={[
                 { value: '', label: 'Not sure yet' },
-                ...shown.map((t) => ({ value: t.key, label: t.label })),
+                // Under their categories' headings (0.9.0-dev.106).
+                ...kindChoices(shown),
               ]}
               onChange={(v) => {
                 setTypeKey(v);

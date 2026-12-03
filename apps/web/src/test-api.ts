@@ -1,4 +1,5 @@
 import {
+  CATEGORY_LABELS,
   addMonths,
   apartPair,
   issuerGroupsOf,
@@ -1856,6 +1857,8 @@ export function installFakeApi(state: FakeState) {
           ...(state.recovery ? { recovery_codes: true, security_questions: true } : {}),
           // A paper's renewal under way (0.9.0-dev.105).
           renewal_under_way: true,
+          // The table sorted by category (0.9.0-dev.106).
+          category_sort: true,
           // Who opened a link; health records kept as they are (0.9.0, H5).
           ...(state.linkOpenings ? { share_opens: true, record_formats: true } : {}),
           // Caregivers and turning 18 (0.9.0, H1b): said when a test asks.
@@ -8936,25 +8939,28 @@ function documentTable(
           ? [low(d.title)]
           : sort === 'kind'
             ? [low(typeLabel)]
-            : sort === 'person'
-              ? [low(person)]
-              : sort === 'issued'
-                ? [date(d.issued)]
-                : sort === 'expires'
-                  ? [date(d.expires)]
-                  : sort === 'status'
-                    ? [statusRank(status), date(d.expires)]
-                    : sort === 'visibility'
-                      ? [{ household: 0, adults: 1, private: 2 }[String(d.visibility)] ?? 3]
-                      : sort === 'collections'
-                        ? [low(collectionsOf(d)[0]?.name)]
-                        : sort === 'dated'
-                          ? // Issued, else added (C1).
-                            [
-                              date(d.issued) ??
-                                ((d.created_at as string | undefined) ?? '').slice(0, 10),
-                            ]
-                          : [low(d.physical_location)];
+            : // By its name (0.9.0-dev.106): its own, else its kind's.
+              sort === 'category'
+              ? [low(categoryLabelOf(d, state))]
+              : sort === 'person'
+                ? [low(person)]
+                : sort === 'issued'
+                  ? [date(d.issued)]
+                  : sort === 'expires'
+                    ? [date(d.expires)]
+                    : sort === 'status'
+                      ? [statusRank(status), date(d.expires)]
+                      : sort === 'visibility'
+                        ? [{ household: 0, adults: 1, private: 2 }[String(d.visibility)] ?? 3]
+                        : sort === 'collections'
+                          ? [low(collectionsOf(d)[0]?.name)]
+                          : sort === 'dated'
+                            ? // Issued, else added (C1).
+                              [
+                                date(d.issued) ??
+                                  ((d.created_at as string | undefined) ?? '').slice(0, 10),
+                              ]
+                            : [low(d.physical_location)];
       return { d, key };
     });
   rows.sort((a, b) => {
@@ -9004,6 +9010,17 @@ function noteNamed(d: Record<string, unknown>): { note_name?: string } {
   if (d.visibility === 'private') return {};
   const name = noteFirstWords(typeof d.notes === 'string' ? d.notes : null);
   return name ? { note_name: name } : {};
+}
+
+/** A document's category by its name, its own else its kind's: none for none. */
+function categoryLabelOf(
+  d: Record<string, unknown>,
+  state: { types: Array<Record<string, unknown>> },
+) {
+  const c =
+    (d.category as string | null | undefined) ??
+    (state.types.find((t) => t.key === d.type_key) as { category?: string } | undefined)?.category;
+  return c ? (CATEGORY_LABELS[c] ?? c) : null;
 }
 
 /**

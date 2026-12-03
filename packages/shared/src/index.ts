@@ -56,6 +56,7 @@ export * from './wording.js';
 export * from './sensitive.js';
 export * from './cabinet.js';
 export * from './cabinet-draw.js';
+export * from './categories.js';
 export * from './cabinet-dividers.js';
 export * from './cabinet-folders.js';
 export * from './cabinet-size.js';

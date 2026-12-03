@@ -22,7 +22,7 @@ import { accessEndWords } from '../guests.js';
 import { IdentityNotice } from '../identity.js';
 import { PersonAvatar } from '../person-avatar.js';
 import { storedRole } from '../session.js';
-import { useShellMode } from '../shell.js';
+import { CategoryName, useShellMode } from '../shell.js';
 import { useChangesBeside, useOpenDocument } from '../flyout-context.js';
 import {
   Button,
@@ -260,7 +260,9 @@ export function HomeScreen() {
         <div className="tiles">
           {categories.map((c) => (
             <Link key={c.category} to={`/search?category=${c.category}`} className="tile">
-              <span className="tile-title">{categoryLabel(c.category)}</span>
+              <span className="tile-title">
+                <CategoryName category={c.category} />
+              </span>
               <span className="muted">
                 {c.count} item{c.count === 1 ? '' : 's'}
               </span>

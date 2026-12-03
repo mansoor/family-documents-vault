@@ -175,6 +175,31 @@ describe('the card asks for a type’s details (5.10)', () => {
     expect(offered).not.toContain('note');
   });
 
+  it('lists the kinds under their categories, Not sure yet first and in none (0.9.0-dev.106)', async () => {
+    start('/add');
+    await addCard('passport');
+    const select = screen.getByLabelText<HTMLSelectElement>('What it is');
+    const first = select.options[0] as HTMLOptionElement;
+    expect(first.textContent).toBe('Not sure yet');
+    expect(first.parentElement).toBe(select);
+    const groups = [...select.querySelectorAll('optgroup')];
+    expect(groups.map((g) => g.label)).toEqual([
+      'Identity',
+      'Property & vehicle',
+      'Financial',
+      'Insurance',
+    ]);
+    expect([...(groups[0] as HTMLElement).querySelectorAll('option')].map((o) => o.value)).toEqual([
+      'passport',
+      'birth_certificate',
+    ]);
+    // The household's own kind under its category, as the built-in ones.
+    expect(
+      [...(groups[3] as HTMLElement).querySelectorAll('option')].map((o) => o.textContent),
+    ).toEqual(['Pet insurance']);
+    expect(select.value).toBe('passport');
+  });
+
   it('a passport card asks for Passport number, marked required', async () => {
     start('/add');
     await addCard('passport');
@@ -608,6 +633,13 @@ describe('the document page shows them (5.10)', () => {
     );
     // A detail the type no longer asks for is not among its facts.
     expect(pairs.some((p) => p.startsWith('Colour'))).toBe(false);
+    // Its category first, just above its kind, with its icon (0.9.0-dev.106).
+    const terms = [...facts.querySelectorAll('dt')].map((dt) => dt.textContent);
+    expect(terms.slice(0, 3)).toEqual(['Category', 'Type', 'Person']);
+    expect(terms.filter((t) => t === 'Category')).toHaveLength(1);
+    const category = facts.querySelector('dd') as HTMLElement;
+    expect(category).toHaveTextContent('Property & vehicle');
+    expect(category.querySelector('svg.category-icon')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('Other details can be removed', async () => {

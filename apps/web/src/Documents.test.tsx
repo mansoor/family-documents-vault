@@ -2214,3 +2214,142 @@ describe('Documents on a phone (under 768 px)', () => {
     expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
   });
 });
+
+describe('categories in sight in the Documents table (0.9.0-dev.106)', () => {
+  it('filters by one category or several, in their own order, each with its icon and a chip', async () => {
+    const state = at('/documents');
+    const t = await table();
+    await waitFor(() => expect(titles(t)).toHaveLength(4));
+    const filters = screen.getByRole('group', { name: 'Filters' });
+    expect(filterSays(filters, 'Category')).toBe('All categories');
+    const boxes = within(openFilter(filters, 'Category')).getAllByRole('checkbox');
+    expect(boxes.map((b) => b.closest('.check')?.textContent)).toEqual([
+      'Identity',
+      'Legal',
+      'Property & vehicle',
+      'Financial',
+      'Tax',
+      'Insurance',
+      'Medical',
+      'Education',
+      'Bills & utilities',
+      'Work',
+      'Pets',
+      'Other',
+    ]);
+    // Each its icon before its name, decorative: the name is what is heard.
+    for (const b of boxes) {
+      const icon = b.closest('.check')?.querySelector('svg.category-icon');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+    }
+    tick(filters, 'Category', 'Property & vehicle');
+    await waitFor(() => expect(titles(t)).toEqual(['House deed']));
+    expect(window.location.search).toBe('?category=property');
+    expect(lastQuery(state).getAll('category')).toEqual(['property']);
+    // Several: any of them, each given once.
+    tick(filters, 'Category', 'Identity');
+    await waitFor(() =>
+      expect(titles(t)).toEqual(['House deed', "Mansoor's passport", "Sara's visa"]),
+    );
+    expect(window.location.search).toBe('?category=identity&category=property');
+    expect(lastQuery(state).getAll('category')).toEqual(['identity', 'property']);
+    const chips = screen.getByRole('group', { name: 'Filters chosen' });
+    expect(
+      within(chips)
+        .getAllByRole('button', { name: /^Take off the filter/ })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual([
+      'Take off the filter Category: Identity',
+      'Take off the filter Category: Property & vehicle',
+    ]);
+    await expectAccessible();
+  });
+
+  it('a cabinet folder’s category is the filter’s own choice: ticked there, one chip each, never a second', async () => {
+    const state = at('/documents?category=financial,property');
+    const t = await table();
+    await waitFor(() =>
+      expect(titles(t)).toEqual(['Barclays statement, September 2026', 'House deed']),
+    );
+    expect(lastQuery(state).getAll('category')).toEqual(['financial', 'property']);
+    const filters = screen.getByRole('group', { name: 'Filters' });
+    expect(ticked(filters, 'Category')).toEqual(['Property & vehicle', 'Financial']);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    const chips = screen.getByRole('group', { name: 'Filters chosen' });
+    expect(
+      within(chips)
+        .getAllByRole('button', { name: /^Take off the filter/ })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual([
+      'Take off the filter Category: Financial',
+      'Take off the filter Category: Property & vehicle',
+    ]);
+    expect(within(chips).queryByText(/Topic/)).not.toBeInTheDocument();
+    // Taken off by its chip, as any other choice.
+    fireEvent.click(
+      within(chips).getByRole('button', { name: 'Take off the filter Category: Financial' }),
+    );
+    await waitFor(() => expect(titles(t)).toEqual(['House deed']));
+    expect(window.location.search).toBe('?category=property');
+    // One the vault has never heard of is left out, as a status is.
+    cleanup();
+    at('/documents?category=hobbies');
+    await waitFor(async () => expect(titles(await table())).toHaveLength(4));
+  });
+
+  it('a Category column beside Kind, shown from Columns, with its icon, and sorted by its name', async () => {
+    const state = at('/documents');
+    const t = await table();
+    await waitFor(() => expect(titles(t)).toHaveLength(4));
+    // Hidden until shown: the owner's window keeps every column it had whole.
+    expect(headers(t)).not.toContain('Category');
+    fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Columns shown' })).getByRole('checkbox', {
+        name: 'Category',
+      }),
+    );
+    expect(headers(t).slice(0, 3)).toEqual(['Title', 'Kind', 'Category']);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    const deed = within(t).getByRole('link', { name: 'House deed' }).closest('tr') as HTMLElement;
+    const cell = within(deed).getByText('Property & vehicle');
+    expect(cell.querySelector('svg.category-icon')).toHaveAttribute('aria-hidden', 'true');
+    // Sorted by its name: Financial, Identity, Property & vehicle.
+    fireEvent.click(within(t).getByRole('button', { name: /^Category/ }));
+    await waitFor(() => expect(window.location.search).toBe('?sort=category'));
+    await waitFor(() => expect(lastQuery(state).get('sort')).toBe('category'));
+    await waitFor(() =>
+      expect(titles(t)).toEqual([
+        'Barclays statement, September 2026',
+        "Mansoor's passport",
+        "Sara's visa",
+        'House deed',
+      ]),
+    );
+    expect(t).toHaveAccessibleName('Documents, sorted by Category, A to Z');
+    // Remembered on this device, as any column shown.
+    cleanup();
+    at('/documents');
+    expect(headers(await table())).toContain('Category');
+  });
+
+  it('lists the kinds under their categories’ headings in the Kind filter', async () => {
+    at('/documents');
+    const t = await table();
+    await waitFor(() => expect(titles(t)).toHaveLength(4));
+    const filters = screen.getByRole('group', { name: 'Filters' });
+    const box = openFilter(filters, 'Kind');
+    const identity = within(box).getByRole('group', { name: 'Identity' });
+    expect(within(identity).getByRole('checkbox', { name: 'Passport' })).toBeInTheDocument();
+    const financial = within(box).getByRole('group', { name: 'Financial' });
+    expect(
+      within(financial).getByRole('checkbox', { name: 'Bank / investment statement' }),
+    ).toBeInTheDocument();
+    // The headings in the categories' own order.
+    const heads = within(box)
+      .getAllByRole('group')
+      .map((g) => g.getAttribute('aria-labelledby'))
+      .map((id) => (id ? document.getElementById(id)?.textContent : null));
+    expect(heads.indexOf('Identity')).toBeLessThan(heads.indexOf('Financial'));
+  });
+});
