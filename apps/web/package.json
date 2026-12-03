@@ -20,7 +20,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "react-router": "^8.4.0"
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^7.0.1",
