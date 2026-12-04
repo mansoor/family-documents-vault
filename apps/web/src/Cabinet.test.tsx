@@ -455,16 +455,18 @@ describe('levels with one group, passed over while browsing', () => {
   const open = (path: string) =>
     at(path, { cabinet: { layout: SKIPPED, version: 4, updated_at: new Date().toISOString() } });
 
-  it('a cabinet of a topic has its category’s icon before its name; a drawer of a year none (0.9.0-dev.106)', async () => {
+  it('a cabinet of a topic wears its category’s icon in place of the cabinet’s; a drawer of a year none', async () => {
     open('/documents?show=cabinet');
     const cards = await screen.findByRole('list', { name: 'Your cabinets' });
     const card = within(cards).getByRole('button', { name: /^Identity/ });
-    const icon = card.querySelector('.cab-card-name svg.category-icon');
+    const icon = card.querySelector('svg.category-icon');
     expect(icon).toHaveAttribute('aria-hidden', 'true');
+    // One icon on the card: the category's, never the cabinet's as well.
+    expect(card.querySelectorAll('svg')).toHaveLength(1);
     // Each topic its own icon.
     const shapes = within(cards)
       .getAllByRole('button')
-      .map((b) => b.querySelector('.cab-card-name svg.category-icon')?.innerHTML);
+      .map((b) => b.querySelector('svg.category-icon')?.innerHTML);
     expect(new Set(shapes).size).toBe(3);
     // Its drawers are years: no icon.
     const tree = await screen.findByRole('navigation', { name: 'Drawers and folders in Identity' });
@@ -1675,9 +1677,10 @@ describe('levels you choose (0.9.0-dev.90)', () => {
       value: 'financial',
       levels: ['person', 'year'],
     });
-    // Browsing, its card says so.
+    // Browsing, its card marks it: a small icon, its words on hover and to a screen reader.
     const cards = await screen.findByRole('list', { name: 'Your cabinets' });
-    expect(within(cards).getByText('Own arrangement')).toBeVisible();
+    const own = within(cards).getByRole('button', { name: /^Financial, own arrangement/ });
+    expect(own.querySelector('.own-mark')).toHaveAttribute('data-tip', 'Own arrangement');
     expect(screen.queryByText('Arranged by hand')).toBeNull();
   });
 

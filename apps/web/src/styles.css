@@ -6721,6 +6721,8 @@ html:has(.shell-phone):has(.has-toast) {
 
 .flyout-details-btn {
   min-height: 40px;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
@@ -8294,6 +8296,46 @@ html:has(.shell-phone):has(.has-toast) {
 
 .cab-card-name {
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cab-card .category-icon {
+  margin-inline-end: 0;
+  vertical-align: 0;
+}
+
+/* A cabinet's own arrangement: a small mark beside its name, said on hover. */
+.own-mark {
+  position: relative;
+  display: inline-flex;
+  color: var(--ink-soft);
+}
+
+.own-mark::after {
+  /* Said by the hidden words, not again by the tooltip's. */
+  content: attr(data-tip) / '';
+  position: absolute;
+  /* Grows leftward over the name, so it stays inside the card. */
+  right: -6px;
+  bottom: calc(100% + 6px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  z-index: 5;
+}
+
+.own-mark:hover::after,
+.cab-card:focus-visible .own-mark::after {
+  opacity: 1;
 }
 
 .cab-card[aria-pressed='true'] {
@@ -9446,11 +9488,6 @@ button.arrange-scope {
   background: var(--surface);
   color: var(--ink-soft);
   border: 1px solid var(--border);
-}
-
-.cab-card .badge {
-  grid-column: 2;
-  justify-self: start;
 }
 
 .level-picker {
