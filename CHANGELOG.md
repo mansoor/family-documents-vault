@@ -16,6 +16,7 @@ All notable changes to Family Document Vault. The format follows
 ### Fixed
 
 - **The document flyout's Show details, Hide details, Side by side, Add a third, Scroll together and One at a time buttons** have their icon and words side by side, centred, with a little space between them.
+- **The worker image builds again** with Alpine's ImageMagick 7.1.2-36, whose policy listing no longer names refused formats; the build still proves the policy is in force by having a drawing script refused.
 
 ## [0.9.0-dev.106] - 2026-12-03 — categories in sight
 
