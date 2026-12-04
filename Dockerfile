@@ -109,7 +109,6 @@ RUN printf 'viewbox 0 0 1 1\n' > /tmp/probe.mvg \
          echo 'ImageMagick read an MVG drawing: its security policy is not in force' >&2; exit 1; \
        fi \
     && grep -qE 'not (allowed|authorized) by the security policy' /tmp/probe.err \
-    && magick -list policy | grep -qi 'mvg' \
     && rm -f /tmp/probe.mvg /tmp/probe.png /tmp/probe.err
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules

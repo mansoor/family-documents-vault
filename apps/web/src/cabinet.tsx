@@ -15,6 +15,7 @@ import {
   moveDownWords,
   NO_MOVE_WORDS,
   nodeLevels,
+  categoryIcon,
   ownLevelsProblem,
   sizeWarnings,
   sizeWarningWords,
@@ -226,6 +227,34 @@ export function FolderIcon() {
     >
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
     </svg>
+  );
+}
+
+/**
+ * A cabinet with its own arrangement, marked by a small icon beside its name
+ * and said in words on hover or focus, and to a screen reader.
+ */
+function OwnMark() {
+  return (
+    <span className="own-mark" data-tip="Own arrangement">
+      <svg
+        aria-hidden="true"
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+        <circle cx="15" cy="6" r="2" />
+        <circle cx="9" cy="12" r="2" />
+        <circle cx="17" cy="18" r="2" />
+      </svg>
+      <span className="visually-hidden">, own arrangement</span>
+    </span>
   );
 }
 
@@ -650,6 +679,7 @@ function Browse(props: {
           const n = shown.length;
           // One drawer is passed over: the card says how many folders it opens on.
           const folders = n === 1 ? shownOf(shown[0]?.folders ?? []).length : 0;
+          const topic = topicOfCabinet(layout, c);
           return (
             <li key={c.id}>
               <button
@@ -658,15 +688,20 @@ function Browse(props: {
                 aria-pressed={c.id === cabinet.id}
                 onClick={() => props.onChoose(c.id)}
               >
-                <CabinetIcon />
+                {/* A category's cabinet wears its icon, in place of the cabinet's. */}
+                {categoryIcon(topic) ? (
+                  <CategoryIcon category={topic} size={22} />
+                ) : (
+                  <CabinetIcon />
+                )}
                 <span className="cab-card-name">
-                  <Named category={topicOfCabinet(layout, c)} name={c.name} />
+                  {c.name}
+                  {/* How it is arranged, where it is not the default's: a mark, said on hover. */}
+                  {c.drawn?.levels && <OwnMark />}
                 </span>
                 <span className="muted">
                   {n === 1 ? (folders === 1 ? '1 folder' : `${folders} folders`) : `${n} drawers`}
                 </span>
-                {/* How it is arranged, where it is not the default's (0.9.0-dev.90). */}
-                {c.drawn?.levels && <span className="badge badge-own">Own arrangement</span>}
               </button>
             </li>
           );

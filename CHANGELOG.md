@@ -6,6 +6,18 @@ All notable changes to Family Document Vault. The format follows
 
 ## [Unreleased]
 
+## [0.9.0-dev.107] - 2026-12-03 — tidier cabinet cards
+
+### Changed
+
+- **One icon on a cabinet card.** A cabinet for a category — Identity, Financial and the rest — shows that category's icon where the cabinet icon was, instead of both. Cabinets for a person or a year keep the cabinet icon.
+- **"Own arrangement" is a small mark on the card**, beside the cabinet's name, its words shown when you point at it or reach the card with the keyboard, and read out by a screen reader. Arrange my cabinet still says it in full.
+
+### Fixed
+
+- **The document flyout's Show details, Hide details, Side by side, Add a third, Scroll together and One at a time buttons** have their icon and words side by side, centred, with a little space between them.
+- **The worker image builds again** with Alpine's ImageMagick 7.1.2-36, whose policy listing no longer names refused formats; the build still proves the policy is in force by having a drawing script refused.
+
 ## [0.9.0-dev.106] - 2026-12-03 — categories in sight
 
 ### Added
