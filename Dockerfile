@@ -14,7 +14,7 @@ ARG PNPM_VERSION=9.15.9
 
 # ---------------------------------------------------------------- node-base
 # The one Node.js image the build and both Node services start from.
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS node-base
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS node-base
 
 # ---------------------------------------------------------------- base
 FROM node-base AS base
@@ -126,7 +126,7 @@ CMD ["node", "apps/worker/dist/main.mjs"]
 # nginx as its own unprivileged user (uid 101), never root: it listens on
 # 8080, and keeps its pid and buffers in /tmp, the one folder the compose
 # file leaves writable.
-FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8 AS web
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS web
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
