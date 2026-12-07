@@ -24,7 +24,7 @@ name: fdv
 
 services:
   postgres:
-    image: postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     restart: unless-stopped
     # Its entrypoint starts as root, sets the data folder's owner and drops
     # to the postgres user: capabilities stay as Docker gives them, but no
@@ -313,7 +313,7 @@ services:
   # it, nor it them. Its models are kept in a volume of their own, never in
   # the vault's images.
   ollama:
-    image: ollama/ollama:0.40.2@sha256:b86366bb528bbf7f1424435d165028497a5b69bf6ddb4fa5a87102e2b79f44fb
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     profiles: [local-ai]
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
